@@ -128,12 +128,15 @@ const DB={
  async delR(id){if(!sb){S.reds=S.reds.filter(r=>r.id!==id);save();return render()}fail((await sb.from('redemptions').delete().eq('id',id)).error);await this.load()},
  async login(u,p){if(!sb){alert('Supabase is not configured. Check the project URL and publishable key.');return false;}const typed=u.trim().toLowerCase();const em=ADMIN_EMAILS.find(e=>e.toLowerCase()===typed)||(u.trim()==='Benard'?ADMIN_EMAIL:null);if(!em)return false;const{data,error}=await sb.auth.signInWithPassword({email:em,password:p});if(!error)adminEmail=(data.user&&data.user.email)||em;return!error},
  async out(){if(sb)await sb.auth.signOut();admin=false;await this.load()},
+ async loadYears(){if(!sb)return;const[c,y]=await Promise.all([sb.from('year_closings').select('year,closed_at,members,reds').order('year'),sb.from('app_state').select('live_year').eq('id',1).maybeSingle()]);if(!c.error)CLOSED=(c.data||[]).map(normYear);if(!y.error&&y.data)LIVE_YEAR=+y.data.live_year},
  async init(){if(sb){const{data}=await sb.auth.getSession();admin=!!data.session;adminEmail=(data.session&&data.session.user.email)||'';sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT'||!s){admin=false;adminEmail='';render()}})}await this.load();
+  if(sb){try{await sb.rpc('close_year_if_due');await this.loadYears();await this.load()}catch(e){console.error(e)}}
   if(sb){ // live sync: any change to redemptions (new pledge, verification) refreshes every open screen
    sb.channel('lt-redemptions').on('postgres_changes',{event:'*',schema:'public',table:'redemptions'},p=>{
      if(p.eventType==='INSERT'&&admin)toast('New pledge redemption awaiting verification');
      this.soft()}).subscribe()}
   setInterval(()=>this.soft(),15000)}};
+let LIVE_YEAR=new Date().getFullYear(),CLOSED=[],yearSel=null;
 let page='home',view='grid',sortBy='id',adminEmail='',admin=false,q='',aq='',rqv='',tab='members',redFilter='pending',lastKey='',memberBalancesOnly=true;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ksh=n=>'KSh '+Math.round(n).toLocaleString('en-KE');
@@ -144,6 +147,20 @@ const mem=id=>S.members.find(m=>m.id===id);
 const today=()=>new Date().toISOString().slice(0,10);
 const match=(m,t)=>m.name.toLowerCase().includes(t.toLowerCase());
 const pendingN=()=>S.reds.filter(r=>!r.ok).length;
+const normYear=c=>({year:+c.year,closedOn:String(c.closed_at||'').slice(0,10),members:(c.members||[]).map(m=>({id:String(m.id),name:m.name,pledge:+m.pledge,previousBalance:+(m.previous_balance||0)})),reds:(c.reds||[]).filter(r=>r.verified).map(r=>({id:String(r.id),mid:String(r.member_id),amt:+r.amount,date:r.redeemed_on,ok:true}))});
+const withYear=(y,fn)=>{const c=CLOSED.find(x=>x.year===+y);if(!c)return fn();const sm=S.members,sr=S.reds;S.members=c.members;S.reds=c.reds;try{return fn()}finally{S.members=sm;S.reds=sr}};
+function yearBar(){return `<div class="row" style="margin-top:0"><span class="mut">Pledge year ${LIVE_YEAR}</span><span class="sp"></span>${[...CLOSED].reverse().map(c=>`<button class="btn ghost sm" onclick="yearSel=${c.year};page='year';render()">Previous year (${c.year})</button>`).join('')}</div>`}
+const exYear=y=>withYear(y,()=>pdf('Member Balances '+y,['#','Member','Previous Balance','Current Pledge','Total Due','Redeemed','Balance'],S.members.map((m,i)=>[i+1,m.name,ksh(m.previousBalance||0),ksh(m.pledge),ksh(due(m)),ksh(red(m.id)),ksh(bal(m))]),['','Total','','',ksh(tp()),ksh(tr()),ksh(Math.max(0,tp()-tr()))]));
+function yearPage(y){const c=CLOSED.find(x=>x.year===+y);if(!c){page='home';return home()}
+ return withYear(y,()=>{
+  const rows=S.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${ksh(m.previousBalance||0)}</td><td>${ksh(m.pledge)}</td><td>${ksh(due(m))}</td><td>${ksh(red(m.id))}</td><td><b>${ksh(bal(m))}</b></td></tr>`).join('');
+  const rr=S.reds.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<tr><td>${esc(r.date||'')}</td><td>${esc(mem(r.mid)?.name||'?')}</td><td>${ksh(r.amt)}</td></tr>`).join('');
+  return `<div class="row" style="margin-top:0"><button class="btn ghost sm" onclick="page=admin?'admin':'home';render()">&larr; Back</button><span class="sp"></span>${admin?`<button class="btn sm alt" onclick="exYear(${c.year})">Export balances PDF</button>`:''}</div>
+<h2>Pledge year ${c.year} (closed)</h2><p class="mut">Closed ${esc(c.closedOn)}. This record is read-only and does not change when the current year is updated.</p>
+<div class="stats"><div class="stat s1"><small>Total Due</small><b>${ksh(tp())}</b></div><div class="stat s2"><small>Total Redeemed (verified)</small><b>${ksh(tr())}</b></div><div class="stat s3"><small>Balance carried forward</small><b>${ksh(Math.max(0,tp()-tr()))}</b></div></div>
+<div class="card"><b>Members</b><div class="tw"><table><tr><th>Member</th><th>Previous balance</th><th>Pledge</th><th>Total due</th><th>Redeemed</th><th>Balance</th></tr>${rows||'<tr><td colspan="6" class="mut">No members.</td></tr>'}</table></div></div>
+<div class="card"><b>Verified redemptions</b><div class="tw"><table><tr><th>Date</th><th>Member</th><th>Amount</th></tr>${rr||'<tr><td colspan="3" class="mut">No verified redemptions.</td></tr>'}</table></div></div>`})}
+
 
 function modal(html){const o=document.createElement('div');o.className='ov';o.innerHTML='<div class="md">'+html+'</div>';o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);return o}
 const closeM=()=>document.querySelectorAll('.ov').forEach(o=>o.remove());
@@ -193,7 +210,7 @@ function sortSel(){const o=[['id','Sort: order added'],['name','Name A to Z'],['
  return `<select id="sortSel" class="sortsel" aria-label="Sort members">`+o.map(x=>`<option value="${x[0]}" ${sortBy===x[0]?'selected':''}>${x[1]}</option>`).join('')+`</select>`}
 function memberCards(list,rich){return `<div class="${view==='grid'?'grid':'list'}">`+[...list].sort(sorters[sortBy]||sorters.id).map(m=>`<div class="m" data-i="${m.id}"><b>${esc(m.name)}</b><span class="pl">Previous balance: ${ksh(m.previousBalance||0)} · Current pledge: ${ksh(m.pledge)}</span><span class="rd">Total redeemed: ${ksh(red(m.id))}</span><span class="bl ${bal(m)<=0&&m.pledge>0?'done':''}">Total outstanding: ${ksh(bal(m))}</span><span class="pc">${pct(m).toFixed(0)}% reached</span><div class="bar"><i style="width:${pct(m)}%"></i></div></div>`).join('')+'</div>'}
 
-function home(){return `<div class="stats"><div class="stat s1"><small>Total Due · Previous Balances + Current Pledges</small><b>${ksh(tp())}</b></div>
+function home(){return `${yearBar()}<div class="stats"><div class="stat s1"><small>Total Due · Previous Balances + Current Pledges</small><b>${ksh(tp())}</b></div>
  <div class="stat s2"><small>Total Redeemed Pledges · Verified only</small><b>${ksh(tr())}</b></div>
  <div class="stat s3"><small>Total Balance · Outstanding</small><b>${ksh(tp()-tr())}</b></div></div>
  <div class="row"><button class="btn" onclick="redeem()">Redeem Pledge</button><button class="btn alt" onclick="copyBal()">Copy All Balances</button><button class="btn ghost" onclick="completed()">Balances Completed</button></div>
@@ -223,7 +240,7 @@ function adminPage(){
  <div class="alert ${pendingCount?'':'calm'}"><div>${pendingCount?`<b>${pendingCount}</b> pledge redemption${pendingCount>1?'s':''} waiting for your verification`:'All redemptions are verified. Nothing is waiting.'}</div>
  <div class="row" style="margin:0"><button class="btn" onclick="openPendingModal()">Pending (${pendingCount})</button></div></div>
  <div class="row"><label for="exportMenu" class="mut">Export reports</label><select id="exportMenu" class="export-select"><option value="">Choose export…</option><option value="redeemed">Verified redemptions PDF</option><option value="balances">Member balances PDF</option><option value="pledges">Pledges summary PDF</option></select><span class="sp"></span><span class="mut">Signed in as ${esc(adminEmail||'admin')}</span><button class="btn ghost" onclick="DB.out()">Log out</button></div>
- <div class="tabs"><button class="btn sm ${tab==='members'?'':'ghost'}" onclick="tab='members';render()">Members</button><button class="btn sm ${tab==='reds'?'':'ghost'}" onclick="tab='reds';redFilter='pending';render()">Redemptions (${verifiedCount} verified · ${pendingCount} pending)</button></div>
+ ${yearBar()}<div class="tabs"><button class="btn sm ${tab==='members'?'':'ghost'}" onclick="tab='members';render()">Members</button><button class="btn sm ${tab==='reds'?'':'ghost'}" onclick="tab='reds';redFilter='pending';render()">Redemptions (${verifiedCount} verified · ${pendingCount} pending)</button></div>
  ${tab==='members'?`<div class="card"><div class="row" style="margin-top:0"><input id="as" placeholder="Search members…" value="${esc(aq)}" style="max-width:300px"><button class="btn" onclick="addM()">+ Add member</button></div><div class="tw"><table><tr><th>Name</th><th>Previous Balance</th><th>Current Pledge</th><th>Redeemed</th><th>Balance</th><th>% reached</th><th></th></tr>${mr||'<tr><td colspan="7" class="mut">No matching members.</td></tr>'}</table></div></div>`
  :`<div class="card"><div class="row" style="margin-top:0;align-items:center">
  <button class="btn sm ${redFilter==='pending'?'':'ghost'}" onclick="openPendingModal()">Pending (${pendingCount})</button>
@@ -257,7 +274,7 @@ function render(){
  // entrance animation only when the screen itself changes, never on a background refresh or while typing
  const key=page+'|'+(page==='admin'?admin+'|'+tab+'|'+redFilter:'')+'|'+view;
  a.classList.toggle('anim',key!==lastKey);lastKey=key;
- a.innerHTML=page==='home'?home():page==='members'?members():page==='redemptions'?redPage():admin?adminPage():login();
+ a.innerHTML=page==='year'?yearPage(yearSel):page==='home'?home():page==='members'?members():page==='redemptions'?redPage():admin?adminPage():login();
  a.querySelectorAll('.m[data-i]').forEach(e=>e.onclick=()=>detail(e.dataset.i));
  const redrawMembers=(rich)=>{const box=$('#mc');if(box){box.innerHTML=memberCards(S.members.filter(m=>match(m,q)&&(page!=='members'||!memberBalancesOnly||bal(m)>0)),rich);box.querySelectorAll('.m[data-i]').forEach(e=>e.onclick=()=>detail(e.dataset.i))}};
  const ss=$('#sortSel');if(ss)ss.onchange=()=>{sortBy=ss.value;render()};
