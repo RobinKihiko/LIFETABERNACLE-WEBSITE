@@ -43,7 +43,7 @@ input,select{padding:9px;border-radius:8px;border:1px solid var(--bd);background
 .m{background:var(--card);border:1px solid var(--bd);border-left:5px solid var(--pri2);border-radius:10px;padding:10px;cursor:pointer;transition:border-color .2s,transform .2s}
 .m:hover{border-left-color:var(--red);transform:translateY(-2px)}
 .m b{display:block}.m span{color:var(--mut);font-size:.9rem}
-.grid .m span{display:block;margin-top:2px}.list .m{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center}.list .m b{flex:1 1 150px}.list .m .bar{flex-basis:100%}.pc{color:var(--ok)!important;font-weight:bold}.m .pl{color:var(--pri);font-weight:600}.m .bl{color:var(--red);font-weight:600}.m .rd{color:var(--ok);font-weight:600}.m .bl.done{color:var(--ok)}.sortsel{max-width:230px;padding:5px 8px;font-size:.88rem}
+.grid .m span{display:block;margin-top:2px}.list .m{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center}.list .m b{flex:1 1 150px}.list .m .bar{flex-basis:100%}.pc{color:var(--ok)!important;font-weight:bold}.m .pl{color:var(--pri);font-weight:600}.m .bl{color:var(--red);font-weight:600}.m .rd{color:var(--ok);font-weight:600}.m .bl.done{color:var(--ok)}.sortsel{max-width:230px;padding:5px 8px;font-size:.88rem}.export-select{width:auto;min-width:190px}.pending-summary{margin:12px 0;padding:12px;border:1px solid var(--bd);border-radius:12px;background:var(--card)}
 .bar{height:10px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pri2),var(--pri));transform-origin:left}
 .ov{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px;z-index:50;animation:fade .2s both}
@@ -105,25 +105,25 @@ const fail=e=>{if(e){console.error(e);const m=String(e.message||e);
 let toastT;const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),3500)};
 const DB={
  async load(){if(!sb)return render();
-  const[a,b]=await Promise.all([sb.from('members').select('id,name,pledge').order('id'),sb.from('redemptions').select('id,member_id,amount,redeemed_on,verified').order('id')]);
+  const[a,b]=await Promise.all([sb.from('members').select('id,name,pledge,previous_balance').order('id'),sb.from('redemptions').select('id,member_id,amount,redeemed_on,verified').order('id')]);
   if(fail(a.error)||fail(b.error))return;
-  S.members=a.data.map(m=>({id:String(m.id),name:m.name,pledge:+m.pledge}));
+  S.members=a.data.map(m=>({id:String(m.id),name:m.name,pledge:+m.pledge,previousBalance:+(m.previous_balance||0)}));
   S.reds=b.data.map(r=>({id:String(r.id),mid:String(r.member_id),amt:+r.amount,date:r.redeemed_on,ok:r.verified}));render()},
  // refresh that never interrupts a form or a typing cursor
  async soft(){if(document.querySelector('.ov')||/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;await this.load()},
- async addM(n,p){if(!sb){S.members.push({id:'m'+(S.n++),name:n,pledge:p});save();return render()}fail((await sb.from('members').insert({name:n,pledge:p})).error);await this.load()},
- async updM(id,n,p){if(!sb){const m=mem(id);m.name=n;m.pledge=p;save();return render()}fail((await sb.from('members').update({name:n,pledge:p}).eq('id',id)).error);await this.load()},
+ async addM(n,p,prev){if(!sb){S.members.push({id:'m'+(S.n++),name:n,pledge:p,previousBalance:prev});save();return render()}fail((await sb.from('members').insert({name:n,pledge:p,previous_balance:prev})).error);await this.load()},
+ async updM(id,n,p,prev){if(!sb){const m=mem(id);m.name=n;m.pledge=p;m.previousBalance=prev;save();return render()}fail((await sb.from('members').update({name:n,pledge:p,previous_balance:prev}).eq('id',id)).error);await this.load()},
  async delM(id){if(!sb){S.members=S.members.filter(m=>m.id!==id);S.reds=S.reds.filter(r=>r.mid!==id);save();return render()}fail((await sb.from('members').delete().eq('id',id)).error);await this.load()},
  async addRed(mid,a,d){if(!sb){S.reds.push({id:'r'+(S.n++),mid,amt:a,date:d,ok:false});save();render();return true}const bad=fail((await sb.from('redemptions').insert({member_id:mid,amount:a,redeemed_on:d,verified:false})).error);await this.load();return !bad},
- async updR(id,o){if(!sb){Object.assign(S.reds.find(r=>r.id===id),o);save();return render()}const u={};if('amt'in o)u.amount=o.amt;if('date'in o)u.redeemed_on=o.date;if('ok'in o)u.verified=o.ok;
+ async updR(id,o){if(!sb){Object.assign(S.reds.find(r=>r.id===id),o);save();render();return true}const u={};if('amt'in o)u.amount=o.amt;if('date'in o)u.redeemed_on=o.date;if('ok'in o)u.verified=o.ok;
   const{data,error}=await sb.from('redemptions').update(u).eq('id',id).select('id');
   if(fail(error))return;
   if(!data||!data.length)alert('Nothing was updated. Log out, sign in again as admin, and retry. If it still fails, run the policy SQL in Supabase.');
   await this.load()},
  async verAll(){const ids=S.reds.filter(r=>!r.ok).map(r=>r.id);if(!ids.length)return;
-  if(!sb){S.reds.forEach(r=>r.ok=true);save();return render()}
+  if(!sb){S.reds.forEach(r=>r.ok=true);save();render();toast(ids.length+' payment(s) successfully verified');return}
   const{data,error}=await sb.from('redemptions').update({verified:true}).in('id',ids).select('id');
-  if(fail(error))return;toast((data||[]).length+' redemption(s) verified');await this.load()},
+  if(fail(error))return;toast('✓ '+(data||[]).length+' payment(s) successfully verified');await this.load()},
  async delR(id){if(!sb){S.reds=S.reds.filter(r=>r.id!==id);save();return render()}fail((await sb.from('redemptions').delete().eq('id',id)).error);await this.load()},
  async login(u,p){if(!sb){alert('Supabase is not configured. Check the project URL and publishable key.');return false;}const typed=u.trim().toLowerCase();const em=ADMIN_EMAILS.find(e=>e.toLowerCase()===typed)||(u.trim()==='Benard'?ADMIN_EMAIL:null);if(!em)return false;const{data,error}=await sb.auth.signInWithPassword({email:em,password:p});if(!error)adminEmail=(data.user&&data.user.email)||em;return!error},
  async out(){if(sb)await sb.auth.signOut();admin=false;await this.load()},
@@ -133,12 +133,12 @@ const DB={
      if(p.eventType==='INSERT'&&admin)toast('New pledge redemption awaiting verification');
      this.soft()}).subscribe()}
   setInterval(()=>this.soft(),15000)}};
-let page='home',view='grid',sortBy='id',adminEmail='',admin=false,q='',aq='',rqv='',tab='members',redFilter='pending',lastKey='';
+let page='home',view='grid',sortBy='id',adminEmail='',admin=false,q='',aq='',rqv='',tab='members',redFilter='pending',lastKey='',memberBalancesOnly=true;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ksh=n=>'KSh '+Math.round(n).toLocaleString('en-KE');
 const red=id=>S.reds.filter(r=>r.mid===id&&r.ok).reduce((a,r)=>a+r.amt,0);
-const tp=()=>S.members.reduce((a,m)=>a+m.pledge,0),tr=()=>S.reds.filter(r=>r.ok).reduce((a,r)=>a+r.amt,0);
-const pct=m=>m.pledge?Math.min(100,red(m.id)/m.pledge*100):0;
+const due=m=>(+(m.previousBalance||0))+(+m.pledge||0);const tp=()=>S.members.reduce((a,m)=>a+due(m),0),tr=()=>S.reds.filter(r=>r.ok).reduce((a,r)=>a+r.amt,0);
+const pct=m=>due(m)?Math.min(100,red(m.id)/due(m)*100):0;
 const mem=id=>S.members.find(m=>m.id===id);
 const today=()=>new Date().toISOString().slice(0,10);
 const match=(m,t)=>m.name.toLowerCase().includes(t.toLowerCase());
@@ -148,7 +148,7 @@ function modal(html){const o=document.createElement('div');o.className='ov';o.in
 const closeM=()=>document.querySelectorAll('.ov').forEach(o=>o.remove());
 
 function detail(id){const m=mem(id),r=red(id);
- modal(`<h3>${esc(m.name)}</h3><p>Total pledge: <b>${ksh(m.pledge)}</b><br>Redeemed (verified): <b>${ksh(r)}</b><br>Balance: <b>${ksh(Math.max(0,m.pledge-r))}</b></p>
+ modal(`<h3>${esc(m.name)}</h3><p>Previous balance: <b>${ksh(m.previousBalance||0)}</b><br>Current pledge: <b>${ksh(m.pledge)}</b><br>Total due: <b>${ksh(due(m))}</b><br>Redeemed (verified): <b>${ksh(r)}</b><br>Balance: <b>${ksh(bal(m))}</b></p>
  <div class="bar"><i style="width:${pct(m)}%"></i></div><p class="mut">Progress: ${pct(m).toFixed(1)}%</p><button class="btn ghost" onclick="closeM()">Close</button>`)}
 
 function redeem(){const o=modal(`<h3>Redeem Pledge</h3><label>Search your name</label><input id="rs" placeholder="Type name…" autocomplete="off">
@@ -167,16 +167,16 @@ function thanks(name,amt){modal(`<div style="text-align:center"><div style="font
  <button class="btn" onclick="closeM()">Close</button></div>`)}
 function copyBal(){const t=S.members.map(m=>`${m.name}: ${ksh(Math.max(0,m.pledge-red(m.id)))}`).join('\n');
  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Balances copied.')).catch(()=>{const o=modal('<h3>Balances</h3><textarea style="width:100%;height:200px"></textarea>');o.querySelector('textarea').value=t})}
-function completed(){const c=S.members.filter(m=>m.pledge>0&&red(m.id)>=m.pledge);
+function completed(){const c=S.members.filter(m=>due(m)>0&&red(m.id)>=due(m));
  modal(`<h3>Balances Completed</h3>${c.length?c.map(m=>`<p>✅ ${esc(m.name)} — ${ksh(m.pledge)}</p>`).join(''):'<p class="mut">No member has completed their pledge yet.</p>'}<button class="btn ghost" onclick="closeM()">Close</button>`)}
 
-const bal=m=>Math.max(0,m.pledge-red(m.id));
+const bal=m=>Math.max(0,due(m)-red(m.id));
 const sorters={id:()=>0,'name':(a,b)=>a.name.localeCompare(b.name),'name-d':(a,b)=>b.name.localeCompare(a.name),'pledge-d':(a,b)=>b.pledge-a.pledge,'pledge-a':(a,b)=>a.pledge-b.pledge,'bal-d':(a,b)=>bal(b)-bal(a),'bal-a':(a,b)=>bal(a)-bal(b),'pct-d':(a,b)=>pct(b)-pct(a)};
 function sortSel(){const o=[['id','Sort: order added'],['name','Name A to Z'],['name-d','Name Z to A'],['pledge-d','Pledge: highest first'],['pledge-a','Pledge: lowest first'],['bal-d','Balance: highest first'],['bal-a','Balance: lowest first'],['pct-d','Progress: most paid first']];
  return `<select id="sortSel" class="sortsel" aria-label="Sort members">`+o.map(x=>`<option value="${x[0]}" ${sortBy===x[0]?'selected':''}>${x[1]}</option>`).join('')+`</select>`}
-function memberCards(list,rich){return `<div class="${view==='grid'?'grid':'list'}">`+[...list].sort(sorters[sortBy]||sorters.id).map(m=>`<div class="m" data-i="${m.id}"><b>${esc(m.name)}</b><span class="pl">Total pledge: ${ksh(m.pledge)}</span><span class="rd">Total redeemed: ${ksh(red(m.id))}</span><span class="bl ${bal(m)<=0&&m.pledge>0?'done':''}">Total balance: ${ksh(bal(m))}</span><span class="pc">${pct(m).toFixed(0)}% reached</span><div class="bar"><i style="width:${pct(m)}%"></i></div></div>`).join('')+'</div>'}
+function memberCards(list,rich){return `<div class="${view==='grid'?'grid':'list'}">`+[...list].sort(sorters[sortBy]||sorters.id).map(m=>`<div class="m" data-i="${m.id}"><b>${esc(m.name)}</b><span class="pl">Previous balance: ${ksh(m.previousBalance||0)} · Current pledge: ${ksh(m.pledge)}</span><span class="rd">Total redeemed: ${ksh(red(m.id))}</span><span class="bl ${bal(m)<=0&&m.pledge>0?'done':''}">Total outstanding: ${ksh(bal(m))}</span><span class="pc">${pct(m).toFixed(0)}% reached</span><div class="bar"><i style="width:${pct(m)}%"></i></div></div>`).join('')+'</div>'}
 
-function home(){return `<div class="stats"><div class="stat s1"><small>Total Pledges</small><b>${ksh(tp())}</b></div>
+function home(){return `<div class="stats"><div class="stat s1"><small>Total Due · Previous Balances + Current Pledges</small><b>${ksh(tp())}</b></div>
  <div class="stat s2"><small>Total Redeemed Pledges · Verified only</small><b>${ksh(tr())}</b></div>
  <div class="stat s3"><small>Total Balance · Outstanding</small><b>${ksh(tp()-tr())}</b></div></div>
  <div class="row"><button class="btn" onclick="redeem()">Redeem Pledge</button><button class="btn alt" onclick="copyBal()">Copy All Balances</button><button class="btn ghost" onclick="completed()">Balances Completed</button></div>
@@ -184,8 +184,8 @@ function home(){return `<div class="stats"><div class="stat s1"><small>Total Ple
  <div class="row" style="margin-top:0"><button class="btn sm ${view==='grid'?'':'ghost'}" onclick="view='grid';render()">Grid</button><button class="btn sm ${view==='list'?'':'ghost'}" onclick="view='list';render()">List</button>${sortSel()}</div>
  <div id="mc">${memberCards(S.members,false)}</div>`}
 
-function members(){return `<h2>All Members</h2><div class="row" style="margin-top:8px"><input id="ms" placeholder="Search member…" value="${esc(q)}" style="max-width:320px"><button class="btn sm" id="memberSearchBtn">Search</button><button class="btn sm ghost" id="memberClearBtn">Clear</button><button class="btn sm ${view==='grid'?'':'ghost'}" onclick="view='grid';render()">Grid</button><button class="btn sm ${view==='list'?'':'ghost'}" onclick="view='list';render()">List</button>${sortSel()}</div>
- <div id="mc">${memberCards(S.members.filter(m=>match(m,q)),true)}</div>`}
+function members(){const visible=S.members.filter(m=>match(m,q)&&(!memberBalancesOnly||bal(m)>0));return `<h2>Members</h2><div class="row" style="margin-top:8px"><button class="btn sm ${memberBalancesOnly?'':'ghost'}" id="balanceMembersBtn">${memberBalancesOnly?'Showing members with balances':'Show members with balances'}</button><span class="mut">${visible.length} member${visible.length===1?'':'s'} shown</span></div><div class="row" style="margin-top:8px"><input id="ms" placeholder="Search member…" value="${esc(q)}" style="max-width:320px"><button class="btn sm" id="memberSearchBtn">Search</button><button class="btn sm ghost" id="memberClearBtn">Clear</button><button class="btn sm ${view==='grid'?'':'ghost'}" onclick="view='grid';render()">Grid</button><button class="btn sm ${view==='list'?'':'ghost'}" onclick="view='list';render()">List</button>${sortSel()}</div>
+ <div id="mc">${memberCards(visible,true)}</div>`}
 
 function login(){return `<div class="card" style="max-width:340px;margin:30px auto"><h3>Admin Login</h3><label>Admin email or username</label><input id="u" autocomplete="username" placeholder="Admin email"><label>Password</label><input id="p" type="password" autocomplete="current-password"><div class="row"><button class="btn" id="li">Sign in</button></div></div>`}
 
@@ -193,35 +193,36 @@ function pdf(title,head,rows,foot){const J=window.jspdf;if(!J)return alert('PDF 
  const d=new J.jsPDF();d.setFontSize(14);d.text('Life Tabernacle — '+title,14,16);d.setFontSize(9);d.text('Generated '+today(),14,22);
  d.autoTable({startY:27,head:[head],body:rows,foot:foot?[foot]:undefined,headStyles:{fillColor:[164,82,31]},footStyles:{fillColor:[95,111,58]}});d.save(title.replace(/\s+/g,'-').toLowerCase()+'.pdf')}
 const exRed=()=>pdf('Verified Redeemed Pledges',['#','Member','Date','Amount'],S.reds.filter(r=>r.ok).map((r,i)=>[i+1,mem(r.mid)?.name||'?',r.date,ksh(r.amt)]),['','','Total',ksh(tr())]);
-const exBal=()=>pdf('Member Balances',['#','Member','Pledge','Redeemed','Balance'],S.members.map((m,i)=>[i+1,m.name,ksh(m.pledge),ksh(red(m.id)),ksh(Math.max(0,m.pledge-red(m.id)))]),['','Total',ksh(tp()),ksh(tr()),ksh(tp()-tr())]);
-const exPl=()=>pdf('All Pledges',['#','Member','Pledge'],S.members.map((m,i)=>[i+1,m.name,ksh(m.pledge)]),['','Total',ksh(tp())]);
+const exBal=()=>pdf('Member Balances',['#','Member','Previous Balance','Current Pledge','Total Due','Redeemed','Balance'],S.members.map((m,i)=>[i+1,m.name,ksh(m.previousBalance||0),ksh(m.pledge),ksh(due(m)),ksh(red(m.id)),ksh(bal(m))]),['','Total','','',ksh(tp()),ksh(tr()),ksh(Math.max(0,tp()-tr()))]);
+const exPl=()=>pdf('All Pledges',['#','Member','Previous Balance','Current Pledge','Total Due'],S.members.map((m,i)=>[i+1,m.name,ksh(m.previousBalance||0),ksh(m.pledge),ksh(due(m))]),['','Total','','',ksh(tp())]);
 
 function adminPage(){
- const mr=S.members.filter(m=>match(m,aq)).map(m=>`<tr><td>${esc(m.name)}</td><td>${ksh(m.pledge)}</td><td>${ksh(red(m.id))}</td><td>${ksh(Math.max(0,m.pledge-red(m.id)))}</td><td>${pct(m).toFixed(1)}%</td><td><button class="btn sm" onclick="editM('${m.id}')">Edit</button> <button class="btn sm red" onclick="delM('${m.id}')">Delete</button></td></tr>`).join('');
+ const mr=S.members.filter(m=>match(m,aq)).map(m=>`<tr><td>${esc(m.name)}</td><td>${ksh(m.previousBalance||0)}</td><td>${ksh(m.pledge)}</td><td>${ksh(red(m.id))}</td><td>${ksh(bal(m))}</td><td>${pct(m).toFixed(1)}%</td><td><button class="btn sm" onclick="editM('${m.id}')">Edit</button> <button class="btn sm red" onclick="delM('${m.id}')">Delete</button></td></tr>`).join('');
  const pendingCount=pendingN(),verifiedCount=S.reds.filter(r=>r.ok).length;
  const filteredR=[...S.reds].filter(r=>redFilter==='all'||(redFilter==='pending'?!r.ok:r.ok)).reverse();
  const rr=filteredR.map(r=>`<tr class="${r.ok?'':'pend'}"><td>${esc(mem(r.mid)?.name||'?')}</td><td>${ksh(r.amt)}</td><td>${esc(r.date||'')}</td><td><span class="tag ${r.ok?'ok':''}">${r.ok?'Verified':'Pending'}</span></td><td>${r.ok?'':`<button class="btn sm alt" onclick="ver('${r.id}')">Verify</button> `}<button class="btn sm" onclick="editR('${r.id}')">Edit</button> <button class="btn sm red" onclick="delR('${r.id}')">Delete</button></td></tr>`).join('');
  const redTitle=redFilter==='pending'?'Pending Redemptions':redFilter==='verified'?'Verified Redemptions':'All Redemptions';
- return `<div class="stats"><div class="stat s1"><small>Total Pledges</small><b>${ksh(tp())}</b></div><div class="stat s2"><small>Total Redeemed (verified)</small><b>${ksh(tr())}</b></div><div class="stat s3"><small>Grand Total Balance Outstanding</small><b>${ksh(Math.max(0,tp()-tr()))}</b></div></div>
+ return `<div class="stats"><div class="stat s1"><small>Total Due · Previous Balances + Current Pledges</small><b>${ksh(tp())}</b></div><div class="stat s2"><small>Total Redeemed (verified)</small><b>${ksh(tr())}</b></div><div class="stat s3"><small>Grand Total Balance Outstanding</small><b>${ksh(Math.max(0,tp()-tr()))}</b></div></div>
  <div class="alert ${pendingCount?'':'calm'}"><div>${pendingCount?`<b>${pendingCount}</b> pledge redemption${pendingCount>1?'s':''} waiting for your verification`:'All redemptions are verified. Nothing is waiting.'}</div>
  <div class="row" style="margin:0"><button class="btn" onclick="tab='reds';redFilter='pending';render()">Pending (${pendingCount})</button>${pendingCount>1?'<button class="btn alt" onclick="verAll()">Verify all</button>':''}</div></div>
- <div class="row"><button class="btn" onclick="exRed()">Export Redeemed PDF</button><button class="btn alt" onclick="exBal()">Export Balances PDF</button><button class="btn alt" onclick="exPl()">Export Pledges PDF</button><span class="sp"></span><span class="mut">Signed in as ${esc(adminEmail||'admin')}</span><button class="btn ghost" onclick="DB.out()">Log out</button></div>
+ <div class="row"><label for="exportMenu" class="mut">Export reports</label><select id="exportMenu" class="export-select"><option value="">Choose export…</option><option value="redeemed">Verified redemptions PDF</option><option value="balances">Member balances PDF</option><option value="pledges">Pledges summary PDF</option></select><span class="sp"></span><span class="mut">Signed in as ${esc(adminEmail||'admin')}</span><button class="btn ghost" onclick="DB.out()">Log out</button></div>
  <div class="tabs"><button class="btn sm ${tab==='members'?'':'ghost'}" onclick="tab='members';render()">Members</button><button class="btn sm ${tab==='reds'?'':'ghost'}" onclick="tab='reds';redFilter='pending';render()">Redemptions (${verifiedCount} verified · ${pendingCount} pending)</button></div>
- ${tab==='members'?`<div class="card"><div class="row" style="margin-top:0"><input id="as" placeholder="Search members…" value="${esc(aq)}" style="max-width:300px"><button class="btn" onclick="addM()">+ Add member</button></div><div class="tw"><table><tr><th>Name</th><th>Pledge</th><th>Redeemed</th><th>Balance</th><th>% reached</th><th></th></tr>${mr||'<tr><td colspan="6" class="mut">No matching members.</td></tr>'}</table></div></div>`
+ ${tab==='members'?`<div class="card"><div class="row" style="margin-top:0"><input id="as" placeholder="Search members…" value="${esc(aq)}" style="max-width:300px"><button class="btn" onclick="addM()">+ Add member</button></div><div class="tw"><table><tr><th>Name</th><th>Previous Balance</th><th>Current Pledge</th><th>Redeemed</th><th>Balance</th><th>% reached</th><th></th></tr>${mr||'<tr><td colspan="7" class="mut">No matching members.</td></tr>'}</table></div></div>`
  :`<div class="card"><div class="row" style="margin-top:0;align-items:center">
  <button class="btn sm ${redFilter==='pending'?'':'ghost'}" onclick="redFilter='pending';render()">Pending (${pendingCount})</button>
  <button class="btn sm ${redFilter==='verified'?'':'ghost'}" onclick="redFilter='verified';render()">Verified (${verifiedCount})</button>
  <button class="btn sm ${redFilter==='all'?'':'ghost'}" onclick="redFilter='all';render()">All (${S.reds.length})</button>
  <span class="sp"></span><button class="btn sm ghost" onclick="DB.load()">Sync / Refresh from database</button></div>
- <p><b>${redTitle}</b> <span class="mut">— ${filteredR.length} record(s). Updates live from the database.</span></p>
+ ${redFilter==='pending'?`<div class="pending-summary"><b>Outstanding balances by member</b><p class="mut">Previous balance + current pledge − verified payments. Only members with an outstanding balance are listed.</p><div class="tw"><table><tr><th>Member</th><th>Previous</th><th>Current pledge</th><th>Total due</th><th>Verified</th><th>Balance</th></tr>${S.members.filter(m=>bal(m)>0).sort((a,b)=>bal(b)-bal(a)).map(m=>`<tr><td>${esc(m.name)}</td><td>${ksh(m.previousBalance||0)}</td><td>${ksh(m.pledge)}</td><td>${ksh(due(m))}</td><td>${ksh(red(m.id))}</td><td><b>${ksh(bal(m))}</b></td></tr>`).join('')||'<tr><td colspan="6">No outstanding balances.</td></tr>'}</table></div></div>`:''}
+  <p><b>${redTitle}</b> <span class="mut">— ${filteredR.length} record(s). Updates live from the database.</span></p>
  <div class="tw"><table><tr><th>Member</th><th>Amount</th><th>Date</th><th>Status</th><th>Actions</th></tr>${rr||`<tr><td colspan="5" class="mut">No ${redFilter==='all'?'':redFilter+' '}redemptions found.</td></tr>`}</table></div></div>`}`
 }
-function addM(){const o=modal(`<h3>Add member</h3><label>Name</label><input id="an"><label>Yearly pledge (KSh)</label><input id="ap" type="number" min="0" value="0"><div class="row"><button class="btn" id="ok">Save</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>`);
- o.querySelector('#ok').onclick=async()=>{const n=o.querySelector('#an').value.trim();if(!n)return;await DB.addM(n,+o.querySelector('#ap').value||0);closeM()}}
-function editM(id){const m=mem(id),o=modal(`<h3>Edit member</h3><label>Name</label><input id="an" value="${esc(m.name)}"><label>Yearly pledge (KSh)</label><input id="ap" type="number" value="${m.pledge}"><div class="row"><button class="btn" id="ok">Save</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>`);
- o.querySelector('#ok').onclick=async()=>{await DB.updM(id,o.querySelector('#an').value.trim()||m.name,+o.querySelector('#ap').value||0);closeM()}}
+function addM(){const o=modal(`<h3>Add member</h3><label>Name</label><input id="an"><label>Previous balance (KSh)</label><input id="prev" type="number" min="0" value="0"><label>Current yearly pledge (KSh)</label><input id="ap" type="number" min="0" value="0"><div class="row"><button class="btn" id="ok">Save</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>`);
+ o.querySelector('#ok').onclick=async()=>{const n=o.querySelector('#an').value.trim();if(!n)return;await DB.addM(n,+o.querySelector('#ap').value||0,+o.querySelector('#prev').value||0);closeM()}}
+function editM(id){const m=mem(id),o=modal(`<h3>Edit member</h3><label>Name</label><input id="an" value="${esc(m.name)}"><label>Previous balance (KSh)</label><input id="prev" type="number" min="0" value="${m.previousBalance||0}"><label>Current yearly pledge (KSh)</label><input id="ap" type="number" value="${m.pledge}"><div class="row"><button class="btn" id="ok">Save</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>`);
+ o.querySelector('#ok').onclick=async()=>{await DB.updM(id,o.querySelector('#an').value.trim()||m.name,+o.querySelector('#ap').value||0,+o.querySelector('#prev').value||0);closeM()}}
 function delM(id){if(confirm('Delete this member and their redemptions?'))DB.delM(id)}
-async function ver(id){await DB.updR(id,{ok:true});toast('Redemption verified')}
+async function ver(id){if(await DB.updR(id,{ok:true}))toast('✓ Payment successfully verified');}
 function verAll(){if(confirm('Verify all '+pendingN()+' pending redemptions?'))DB.verAll()}
 function delR(id){if(confirm('Delete this redemption?'))DB.delR(id)}
 function editR(id){const r=S.reds.find(x=>x.id===id),o=modal(`<h3>Edit redemption</h3><label>Amount (KSh)</label><input id="ra" type="number" value="${r.amt}"><label>Date</label><input id="rd" type="date" value="${r.date}"><label>Status</label><select id="rv"><option value="0" ${r.ok?'':'selected'}>Pending</option><option value="1" ${r.ok?'selected':''}>Verified</option></select><div class="row"><button class="btn" id="ok">Save</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>`);
@@ -241,13 +242,15 @@ function render(){
  a.classList.toggle('anim',key!==lastKey);lastKey=key;
  a.innerHTML=page==='home'?home():page==='members'?members():page==='redemptions'?redPage():admin?adminPage():login();
  a.querySelectorAll('.m[data-i]').forEach(e=>e.onclick=()=>detail(e.dataset.i));
- const redrawMembers=(rich)=>{const box=$('#mc');if(box){box.innerHTML=memberCards(S.members.filter(m=>match(m,q)),rich);box.querySelectorAll('.m[data-i]').forEach(e=>e.onclick=()=>detail(e.dataset.i))}};
+ const redrawMembers=(rich)=>{const box=$('#mc');if(box){box.innerHTML=memberCards(S.members.filter(m=>match(m,q)&&(page!=='members'||!memberBalancesOnly||bal(m)>0)),rich);box.querySelectorAll('.m[data-i]').forEach(e=>e.onclick=()=>detail(e.dataset.i))}};
  const ss=$('#sortSel');if(ss)ss.onchange=()=>{sortBy=ss.value;render()};
  const hs=$('#homeSearch');if(hs){hs.oninput=()=>{q=hs.value;redrawMembers(false)};$('#homeSearchBtn').onclick=()=>{q=hs.value;redrawMembers(false)};$('#homeClearBtn').onclick=()=>{q='';render()};hs.onkeydown=e=>{if(e.key==='Enter'){q=hs.value;redrawMembers(false)}}}
+ const balanceMembersBtn=$('#balanceMembersBtn');if(balanceMembersBtn)balanceMembersBtn.onclick=()=>{memberBalancesOnly=!memberBalancesOnly;render()};
  const ms=$('#ms');if(ms){ms.oninput=()=>{q=ms.value;redrawMembers(true)};$('#memberSearchBtn').onclick=()=>{q=ms.value;redrawMembers(true)};$('#memberClearBtn').onclick=()=>{q='';render()};ms.onkeydown=e=>{if(e.key==='Enter'){q=ms.value;redrawMembers(true)}}}
  const as=$('#as');if(as)as.oninput=()=>{aq=as.value;const p=as.selectionStart;render();const n=$('#as');n.focus();n.setSelectionRange(p,p)};
  const rq=$('#rq');if(rq)rq.oninput=()=>{rqv=rq.value;const p=rq.selectionStart;render();const n=$('#rq');n.focus();n.setSelectionRange(p,p)};
- const li=$('#li');if(li)li.onclick=async()=>{if(await DB.login($('#u').value,$('#p').value)){admin=true;await DB.load()}else alert('Wrong username or password.')}
+ const em=$('#exportMenu');if(em)em.onchange=()=>{const v=em.value;em.value='';if(v==='redeemed')exRed();if(v==='balances')exBal();if(v==='pledges')exPl()};
+  const li=$('#li');if(li)li.onclick=async()=>{if(await DB.login($('#u').value,$('#p').value)){admin=true;await DB.load()}else alert('Wrong username or password.')}
 }
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{page=b.dataset.p;render()});
 render();DB.init();
