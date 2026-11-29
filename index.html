@@ -120,10 +120,11 @@ const DB={
   if(fail(error))return;
   if(!data||!data.length)alert('Nothing was updated. Log out, sign in again as admin, and retry. If it still fails, run the policy SQL in Supabase.');
   await this.load()},
- async verAll(){const ids=S.reds.filter(r=>!r.ok).map(r=>r.id);if(!ids.length)return;
-  if(!sb){S.reds.forEach(r=>r.ok=true);save();render();toast(ids.length+' payment(s) successfully verified');return}
-  const{data,error}=await sb.from('redemptions').update({verified:true}).in('id',ids).select('id');
-  if(fail(error))return;toast('✓ '+(data||[]).length+' payment(s) successfully verified');await this.load()},
+ async verifySelected(ids){ids=ids.map(String).filter(id=>S.reds.some(r=>r.id===id&&!r.ok));if(!ids.length){toast('Select at least one pending payment');return}
+  if(!sb){S.reds.forEach(r=>{if(ids.includes(r.id))r.ok=true});save();closeM();render();toast('✓ '+ids.length+' payment(s) successfully verified');return}
+  const{data,error}=await sb.from('redemptions').update({verified:true}).in('id',ids).eq('verified',false).select('id');
+  if(fail(error))return;const count=(data||[]).length;closeM();toast('✓ '+count+' payment(s) successfully verified');await this.load()},
+ async verAll(){const ids=S.reds.filter(r=>!r.ok).map(r=>r.id);return this.verifySelected(ids)},
  async delR(id){if(!sb){S.reds=S.reds.filter(r=>r.id!==id);save();return render()}fail((await sb.from('redemptions').delete().eq('id',id)).error);await this.load()},
  async login(u,p){if(!sb){alert('Supabase is not configured. Check the project URL and publishable key.');return false;}const typed=u.trim().toLowerCase();const em=ADMIN_EMAILS.find(e=>e.toLowerCase()===typed)||(u.trim()==='Benard'?ADMIN_EMAIL:null);if(!em)return false;const{data,error}=await sb.auth.signInWithPassword({email:em,password:p});if(!error)adminEmail=(data.user&&data.user.email)||em;return!error},
  async out(){if(sb)await sb.auth.signOut();admin=false;await this.load()},
@@ -146,6 +147,22 @@ const pendingN=()=>S.reds.filter(r=>!r.ok).length;
 
 function modal(html){const o=document.createElement('div');o.className='ov';o.innerHTML='<div class="md">'+html+'</div>';o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);return o}
 const closeM=()=>document.querySelectorAll('.ov').forEach(o=>o.remove());
+
+function openPendingModal(){
+ const pending=S.reds.filter(r=>!r.ok).slice().reverse();
+ if(!pending.length){toast('There are no pending payments to verify');return}
+ const rows=pending.map(r=>`<tr><td><input class="pending-check" type="checkbox" value="${esc(r.id)}" checked></td><td>${esc(mem(r.mid)?.name||'Unknown member')}</td><td>${ksh(r.amt)}</td><td>${esc(r.date||'')}</td></tr>`).join('');
+ const o=modal(`<h3>Pending payment verification</h3><p class="mut">${pending.length} pending payment(s). Select the payments you want to verify.</p>
+ <div class="row" style="margin-top:0"><label style="display:flex;align-items:center;gap:8px"><input id="pendingSelectAll" type="checkbox" checked> Select all</label><span class="sp"></span><span id="pendingSelectedCount" class="mut">${pending.length} selected</span></div>
+ <div class="tw" style="max-height:55vh;overflow:auto"><table><thead><tr><th>Select</th><th>Member</th><th>Amount</th><th>Date</th></tr></thead><tbody>${rows}</tbody></table></div>
+ <div class="row"><button class="btn" id="verifySelectedBtn">Verify selected</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>`);
+ const checks=[...o.querySelectorAll('.pending-check')],all=o.querySelector('#pendingSelectAll'),count=o.querySelector('#pendingSelectedCount'),verify=o.querySelector('#verifySelectedBtn');
+ const update=()=>{const n=checks.filter(c=>c.checked).length;count.textContent=n+' selected';all.checked=n===checks.length;all.indeterminate=n>0&&n<checks.length;verify.disabled=n===0;verify.textContent='Verify selected ('+n+')'};
+ all.onchange=()=>{checks.forEach(c=>c.checked=all.checked);update()};
+ checks.forEach(c=>c.onchange=update);
+ verify.onclick=()=>{const ids=checks.filter(c=>c.checked).map(c=>c.value);if(ids.length&&confirm('Verify '+ids.length+' selected payment(s)?'))DB.verifySelected(ids)};
+ update();
+}
 
 function detail(id){const m=mem(id),r=red(id);
  modal(`<h3>${esc(m.name)}</h3><p>Previous balance: <b>${ksh(m.previousBalance||0)}</b><br>Current pledge: <b>${ksh(m.pledge)}</b><br>Total due: <b>${ksh(due(m))}</b><br>Redeemed (verified): <b>${ksh(r)}</b><br>Balance: <b>${ksh(bal(m))}</b></p>
@@ -204,12 +221,12 @@ function adminPage(){
  const redTitle=redFilter==='pending'?'Pending Redemptions':redFilter==='verified'?'Verified Redemptions':'All Redemptions';
  return `<div class="stats"><div class="stat s1"><small>Total Due · Previous Balances + Current Pledges</small><b>${ksh(tp())}</b></div><div class="stat s2"><small>Total Redeemed (verified)</small><b>${ksh(tr())}</b></div><div class="stat s3"><small>Grand Total Balance Outstanding</small><b>${ksh(Math.max(0,tp()-tr()))}</b></div></div>
  <div class="alert ${pendingCount?'':'calm'}"><div>${pendingCount?`<b>${pendingCount}</b> pledge redemption${pendingCount>1?'s':''} waiting for your verification`:'All redemptions are verified. Nothing is waiting.'}</div>
- <div class="row" style="margin:0"><button class="btn" onclick="tab='reds';redFilter='pending';render()">Pending (${pendingCount})</button>${pendingCount>1?'<button class="btn alt" onclick="verAll()">Verify all</button>':''}</div></div>
+ <div class="row" style="margin:0"><button class="btn" onclick="openPendingModal()">Pending (${pendingCount})</button></div></div>
  <div class="row"><label for="exportMenu" class="mut">Export reports</label><select id="exportMenu" class="export-select"><option value="">Choose export…</option><option value="redeemed">Verified redemptions PDF</option><option value="balances">Member balances PDF</option><option value="pledges">Pledges summary PDF</option></select><span class="sp"></span><span class="mut">Signed in as ${esc(adminEmail||'admin')}</span><button class="btn ghost" onclick="DB.out()">Log out</button></div>
  <div class="tabs"><button class="btn sm ${tab==='members'?'':'ghost'}" onclick="tab='members';render()">Members</button><button class="btn sm ${tab==='reds'?'':'ghost'}" onclick="tab='reds';redFilter='pending';render()">Redemptions (${verifiedCount} verified · ${pendingCount} pending)</button></div>
  ${tab==='members'?`<div class="card"><div class="row" style="margin-top:0"><input id="as" placeholder="Search members…" value="${esc(aq)}" style="max-width:300px"><button class="btn" onclick="addM()">+ Add member</button></div><div class="tw"><table><tr><th>Name</th><th>Previous Balance</th><th>Current Pledge</th><th>Redeemed</th><th>Balance</th><th>% reached</th><th></th></tr>${mr||'<tr><td colspan="7" class="mut">No matching members.</td></tr>'}</table></div></div>`
  :`<div class="card"><div class="row" style="margin-top:0;align-items:center">
- <button class="btn sm ${redFilter==='pending'?'':'ghost'}" onclick="redFilter='pending';render()">Pending (${pendingCount})</button>
+ <button class="btn sm ${redFilter==='pending'?'':'ghost'}" onclick="openPendingModal()">Pending (${pendingCount})</button>
  <button class="btn sm ${redFilter==='verified'?'':'ghost'}" onclick="redFilter='verified';render()">Verified (${verifiedCount})</button>
  <button class="btn sm ${redFilter==='all'?'':'ghost'}" onclick="redFilter='all';render()">All (${S.reds.length})</button>
  <span class="sp"></span><button class="btn sm ghost" onclick="DB.load()">Sync / Refresh from database</button></div>
