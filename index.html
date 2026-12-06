@@ -113,6 +113,7 @@ textarea{padding:9px;border-radius:8px;border:1px solid var(--bd);background:var
 .st-arrow{display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:30px;line-height:1;align-items:center;justify-content:center;cursor:pointer;z-index:2;box-shadow:0 4px 14px #0008}
 .st-arrow.pop{animation:stPop .35s ease-out}
 @keyframes stPop{from{opacity:.2;margin-right:14px}to{opacity:1;margin-right:0}}
+.st-arrow-prev{right:auto;left:10px}
 @media (max-width:899px){.st-arrow{display:flex}}
 .st-btn{background:#ffffff22;color:#fff;border:1px solid #ffffff44;border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit}
 .st-btn:hover{background:#ffffff40}
@@ -185,6 +186,7 @@ const DB={
   let sr=c;for(const cols of ['id,number,title,lyrics,category','id,number,title,lyrics']){if(!sr.error)break;sr=await sb.from('songs').select(cols).order('id')}
   if(!sr.error&&sr.data)S.songs=sr.data.map(x=>({id:String(x.id),number:x.number==null?null:+x.number,title:x.title||'',lyrics:x.lyrics||'',category:x.category||'',bg:x.bg||''}));else console.warn('Songs not loaded. Run songs-setup.sql in Supabase.',sr.error);
   if(!d.error&&d.data)S.cats=d.data.map(x=>({id:String(x.id),name:x.name}));
+  if(!window._shareDone&&S.songs.length){window._shareDone=1;applyShareLink()}
   S.members=a.data.map(m=>({id:String(m.id),name:m.name,pledge:+m.pledge,previousBalance:+(m.previous_balance||0)}));
   S.reds=b.data.map(r=>({id:String(r.id),mid:String(r.member_id),amt:+r.amount,date:r.redeemed_on,ok:r.verified}));render()},
  // refresh that never interrupts a form or a typing cursor
@@ -407,7 +409,7 @@ function formatLyricsHTML(text){
 
 function songCards(list){
   if(!list.length)return'<p class="mut">No songs match your search.</p>';
-  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b><span class="snum">${s.number!=null?'#'+s.number:'—'}</span>${esc(s.title)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span> ':''}${esc(firstLine(s.lyrics).slice(0,80))}</span></div>`).join('')+'</div>';
+  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b><span class="snum">${s.number!=null?'#'+s.number:'—'}</span>${esc(s.title)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span> ':''}${esc(firstLine(s.lyrics).slice(0,80))}</span><button class="btn sm ghost shb" onclick="event.stopPropagation();shareSong('${s.id}')">Share</button></div>`).join('')+'</div>';
 }
 function wireSongCards(){document.querySelectorAll('#sl [data-s]').forEach(e=>e.onclick=()=>songView(e.dataset.s));setupSongHighlight();kbApply()}
 // Highlights the song card that is in the middle of the screen while scrolling (phones and desktops).
@@ -447,7 +449,7 @@ function songsAdmin(){
   const shown=list.map(x=>x.id);
   const selShown=shown.filter(id=>songSel.has(id)).length;
   const selTotal=[...songSel].filter(id=>S.songs.some(x=>x.id===id)).length;
-  const rows=list.map(s=>`<tr><td><input type="checkbox" aria-label="Select ${esc(s.title)}" ${songSel.has(s.id)?'checked':''} onchange="songPick('${s.id}',this.checked)"></td><td>${s.number!=null?s.number:'—'}</td><td><b>${esc(s.title)}</b></td><td>${s.category?esc(s.category):'<span class="mut">—</span>'}</td><td class="mut">${esc(firstLine(s.lyrics).slice(0,60))}</td><td><button class="btn sm ghost" onclick="openStage('${s.id}')">Show</button> <button class="btn sm" onclick="songEdit('${s.id}')">Edit</button> <button class="btn sm red" onclick="songDel('${s.id}')">Delete</button></td></tr>`).join('');
+  const rows=list.map(s=>`<tr><td><input type="checkbox" aria-label="Select ${esc(s.title)}" ${songSel.has(s.id)?'checked':''} onchange="songPick('${s.id}',this.checked)"></td><td>${s.number!=null?s.number:'—'}</td><td><b>${esc(s.title)}</b></td><td>${s.category?esc(s.category):'<span class="mut">—</span>'}</td><td class="mut">${esc(firstLine(s.lyrics).slice(0,60))}</td><td><button class="btn sm ghost" onclick="openStage('${s.id}')">Show</button> <button class="btn sm ghost" onclick="shareSong('${s.id}')">Share</button> <button class="btn sm" onclick="songEdit('${s.id}')">Edit</button> <button class="btn sm red" onclick="songDel('${s.id}')">Delete</button></td></tr>`).join('');
   return `<div class="card"><div class="row" style="margin-top:0"><input id="sa" placeholder="Search songs by number or name…" value="${esc(saq)}" style="max-width:300px"><select id="sac" class="catsel" aria-label="Filter by category">${catOptions(saCat,'All categories')}</select></div>
  <div class="row" style="margin-top:8px"><button class="btn" onclick="songEdit()">+ Add song</button><button class="btn ghost" onclick="songImport()">Import songs</button><button class="btn ghost" onclick="songCats()">Categories</button><button class="btn ghost" onclick="songRenumber()">Number songs</button><button class="btn ghost" onclick="songBg()">Slide background</button></div>
  <div class="row bulk" style="margin-top:8px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="selAll" ${shown.length&&selShown===shown.length?'checked':''} onchange="songPickAll(this.checked)"> Select all shown</label><span class="mut">${selTotal} selected</span><span class="sp"></span><button class="btn red" ${selTotal?'':'disabled'} onclick="songDelSelected()">Delete selected (${selTotal})</button>${selTotal?'<button class="btn sm ghost" onclick="songSel=new Set();render()">Clear selection</button>':''}</div>
@@ -780,7 +782,7 @@ function openStage(id){
   closeM();closeStage();
   stage={song:s,slides:slidesOf(s),i:0,fs:false};
   const el=document.createElement('div');el.id='stage';
-  el.innerHTML=`<div class="st-bar"><button class="st-btn" data-a="prev" aria-label="Previous slide">‹ Prev</button><span class="st-count"></span><button class="st-btn" data-a="next" aria-label="Next slide">Next ›</button>${document.fullscreenEnabled?'<button class="st-btn" data-a="fs">⛶ Full screen</button>':''}${isDesktop()?'<button class="st-btn" data-a="proj">Project to second screen</button>':''}<button class="st-btn st-x" data-a="close">✕ Close</button></div><div class="st-stage"></div><button class="st-arrow" data-a="next" aria-label="Next slide">›</button>`;
+  el.innerHTML=`<div class="st-bar"><button class="st-btn" data-a="prev" aria-label="Previous slide">‹ Prev</button><span class="st-count"></span><button class="st-btn" data-a="next" aria-label="Next slide">Next ›</button>${document.fullscreenEnabled?'<button class="st-btn" data-a="fs">⛶ Full screen</button>':''}${isDesktop()?'<button class="st-btn" data-a="proj">Project to second screen</button>':''}<button class="st-btn st-x" data-a="close">✕ Close</button></div><div class="st-stage"></div><button class="st-arrow st-arrow-prev" data-a="prev" aria-label="Previous slide">‹</button><button class="st-arrow" data-a="next" aria-label="Next slide">›</button>`;
   document.body.appendChild(el);
   el.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
     if(a==='prev')stageNav(-1);else if(a==='next')stageNav(1);else if(a==='fs')stageFS();else if(a==='proj')projectSong(stage.song.id);else if(a==='close')closeStage()};
@@ -799,6 +801,8 @@ function stageDraw(){
   // small arrow at the centre right (phones): hidden on the last slide, animated on every move
   const ar=el.querySelector('.st-arrow');
   if(ar){ar.style.display=stage.i<n-1?'':'none';ar.classList.remove('pop');void ar.offsetWidth;ar.classList.add('pop')}
+  const ap=el.querySelector('.st-arrow-prev');
+  if(ap){ap.style.display=stage.i>0?'':'none';ap.classList.remove('pop');void ap.offsetWidth;ap.classList.add('pop')}
   if(projWin&&!projWin.closed)projWin.postMessage({type:'slide',index:stage.i},'*');
 }
 function stageNav(d){if(!stage)return;stage.i+=d;stageDraw()}
@@ -951,7 +955,7 @@ document.addEventListener('keydown',e=>{
 function songView(id){
   const s=S.songs.find(x=>x.id===String(id));if(!s)return;
   const o=modal(`<h3>${s.number!=null?'#'+s.number+' · ':''}${esc(s.title)}</h3>${s.category?`<p class="mut">Category: ${esc(s.category)}</p>`:''}<div class="lyrics">${formatLyricsHTML(s.lyrics)||'<p class="mut">No lyrics added yet.</p>'}</div>
- <div class="row"><button class="btn" onclick="openStage('${s.id}')">▶ Show as slides</button>${isDesktop()?`<button class="btn alt" onclick="projectSong('${s.id}')">Project to second screen</button>`:''}<span class="sp"></span><button class="btn ghost" onclick="closeM()">Close</button></div>`,'wide');
+ <div class="row"><button class="btn" onclick="openStage('${s.id}')">▶ Show as slides</button>${isDesktop()?`<button class="btn alt" onclick="projectSong('${s.id}')">Project to second screen</button>`:''}<button class="btn alt" onclick="shareSong('${s.id}')">Share</button><span class="sp"></span><button class="btn ghost" onclick="closeM()">Close</button></div>`,'wide');
   o.dataset.song=s.id;
 }
 
@@ -974,6 +978,22 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();kbMove(e.key==='ArrowDown'?1:-1);
 });
 
+// Share a song: sends a link that opens a preview of the song (phones use the share sheet; desktops copy the link).
+async function shareSong(id){
+  const s=S.songs.find(x=>x.id===String(id));if(!s)return;
+  const url=`${location.origin}/s/${s.id}`;
+  const title=(s.number!=null?'#'+s.number+' ':'')+s.title;
+  if(navigator.share){try{await navigator.share({title,text:title,url});return}catch(e){if(e&&e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(url);toast('✓ Link copied: '+url)}catch(e){prompt('Copy this link',url)}
+}
+// Opens a song from a shared link (?song=ID) once the songs have loaded.
+function applyShareLink(){
+  const id=new URLSearchParams(location.search).get('song');
+  if(!id)return;
+  history.replaceState(null,'',location.pathname);
+  if(!S.songs.some(x=>x.id===String(id)))return;
+  page='songs';render();songView(id);
+}
 function render(){
  document.querySelectorAll('#nav button').forEach(b=>{b.classList.toggle('on',b.dataset.p===page);
   if(b.dataset.p==='admin'){const n=pendingN();b.innerHTML='Admin'+(admin&&n?`<span class="badge">${n}</span>`:'')}});
