@@ -414,7 +414,7 @@ function formatLyricsHTML(text){
 
 function songCards(list){
   if(!list.length)return'<p class="mut">No songs match your search.</p>';
-  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b><span class="snum">${s.number!=null?'#'+s.number:'—'}</span>${esc(s.title)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span> ':''}${esc(firstLine(s.lyrics).slice(0,80))}</span></div>`).join('')+'</div>';
+  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b>${esc(s.title)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span>':''}</span></div>`).join('')+'</div>';
 }
 function wireSongCards(){document.querySelectorAll('#sl [data-s]').forEach(e=>e.onclick=()=>songView(e.dataset.s));setupSongHighlight();kbApply()}
 // Highlights the song card that is in the middle of the screen while scrolling (phones and desktops).
