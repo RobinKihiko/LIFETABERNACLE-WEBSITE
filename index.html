@@ -924,7 +924,11 @@ document.addEventListener('keydown',e=>{
     if(stage){e.preventDefault();enterPressed(stage.song.id);return}
     const m=document.querySelector('.ov[data-song]');
     if(m){e.preventDefault();const id=m.dataset.song;if(!enterPressed(id))openStage(id)}
-    else if(page==='songs'&&kbId){e.preventDefault();if(!enterPressed(kbId))openStage(kbId)}
+    else if(page==='songs'&&!document.querySelector('.ov')){
+      // open the song highlighted in the middle of the screen; fall back to the arrow-key selection
+      const c=document.querySelector('#sl .m.cur[data-s]');const id=c?c.dataset.s:kbId;
+      if(id){e.preventDefault();if(!enterPressed(id))openStage(id)}
+    }
   }
 });
 
