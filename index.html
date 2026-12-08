@@ -761,7 +761,7 @@ const BGS=[
 // Portrait and Blue clouds show the whole picture fitted to the screen, without the moving zoom.
 const FIT_BG=['portrait','clouds'];
 const bgClass=k=>FIT_BG.includes(k)?'bgk-'+k+' bg-fit':'bgk-'+(k||'classic')+' bg-live';
-const bgRules=()=>BGS.map(b=>`.bgk-${b.k||'classic'}{background-image:${b.css}}`).join('')+'.bg-live{background-color:#241a13;background-size:220% 220%;animation:bgMove 24s ease-in-out infinite alternate}@keyframes bgMove{from{background-position:0% 0%}to{background-position:100% 100%}}.bg-fit{animation:none;background-size:contain;background-repeat:no-repeat;background-position:center}.bgk-portrait{background-color:#3a2a1c}.bgk-clouds{background-color:#5f8fcb}';
+const bgRules=()=>BGS.map(b=>`.bgk-${b.k||'classic'}{background-image:${b.css}}`).join('')+'.bg-live{background-color:#241a13;background-size:220% 220%;animation:bgMove 24s ease-in-out infinite alternate}@keyframes bgMove{from{background-position:0% 0%}to{background-position:100% 100%}}.bg-fit{animation:none;background-size:cover;background-repeat:no-repeat;background-position:center}.bgk-portrait{background-color:#3a2a1c}.bgk-clouds{background-color:#5f8fcb}';
 (()=>{const st=document.createElement('style');st.textContent=bgRules();document.head.appendChild(st)})();
 const bgOf=k=>BGS.find(b=>b.k===(k||''))||BGS[0];
 const isDesktop=()=>window.matchMedia('(min-width:900px) and (pointer:fine)').matches;
