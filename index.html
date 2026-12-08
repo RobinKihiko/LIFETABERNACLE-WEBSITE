@@ -188,9 +188,9 @@ const fail=e=>{if(e){console.error(e);const m=String(e.message||e);
 let toastT;const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),3500)};
 const DB={
  async load(){if(!sb)return render();
-  const[a,b,c,d]=await Promise.all([sb.from('members').select('id,name,pledge,previous_balance').order('id'),sb.from('redemptions').select('id,member_id,amount,redeemed_on,verified').order('id'),sb.from('songs').select('id,number,title,lyrics,category,bg').order('id'),sb.from('song_categories').select('id,name').order('name')]);
+  const[a,b,c,d]=await Promise.all([sb.from('members').select('id,name,pledge,previous_balance').order('id'),sb.from('redemptions').select('id,member_id,amount,redeemed_on,verified').order('id'),songsAll('id,number,title,lyrics,category,bg'),sb.from('song_categories').select('id,name').order('name')]);
   if(fail(a.error)||fail(b.error))return;
-  let sr=c;for(const cols of ['id,number,title,lyrics,category','id,number,title,lyrics']){if(!sr.error)break;sr=await sb.from('songs').select(cols).order('id')}
+  let sr=c;for(const cols of ['id,number,title,lyrics,category','id,number,title,lyrics']){if(!sr.error)break;sr=await songsAll(cols)}
   if(!sr.error&&sr.data)S.songs=sr.data.map(x=>({id:String(x.id),number:x.number==null?null:+x.number,title:x.title||'',lyrics:x.lyrics||'',category:x.category||'',bg:x.bg||''}));else console.warn('Songs not loaded. Run songs-setup.sql in Supabase.',sr.error);
   if(!d.error&&d.data)S.cats=d.data.map(x=>({id:String(x.id),name:x.name}));
   if(!window._shareDone&&S.songs.length){window._shareDone=1;applyShareLink()}
@@ -496,6 +496,8 @@ function songEdit(id){
     if(numTxt!==''&&isNaN(number))return alert('Enter the song number as a whole number, or leave it blank.');
     const title=o.querySelector('#st').value.trim().replace(/\s+/g,' ');
     if(!title)return alert('Enter the song title.');
+    const dup=S.songs.find(x=>normTitle(x.title)===normTitle(title)&&(!s||x.id!==s.id));
+    if(dup)return alert('A song called "'+dup.title+'" already exists.');
     const clash=number!=null?S.songs.find(x=>x.number===number&&(!s||x.id!==s.id)):null;
     if(clash&&!confirm(`Number ${number} is already used by "${clash.title}". Save anyway?`))return;
     const rec={number,title,category:o.querySelector('#scat').value,bg:bgSel.value,lyrics:formatLyrics(ta.value)};
@@ -717,13 +719,17 @@ function songImport(){
     const catSel=cSel.value;
     const newCat=cNew.value.trim().replace(/\s+/g,' ');
     if(catSel==='__new'&&!newCat)return alert('Type a name for the new category.');
-    const plan=found.map((x,i)=>({
+    const planAll=found.map((x,i)=>({
       number:mode==='auto'?start+i:mode==='none'?null:x.number,
       title:x.title,lyrics:x.lyrics,
       category:catSel==='__file'?x.category:catSel==='__new'?newCat:catSel
     }));
+    const seen=new Set(S.songs.map(x=>normTitle(x.title)));
+    const plan=planAll.filter(x=>{const k=normTitle(x.title);if(seen.has(k))return false;seen.add(k);return true});
+    const skipped=planAll.length-plan.length;
+    if(!plan.length)return alert('All of these songs already exist, so nothing was imported.');
     const conflicts=plan.filter(x=>x.number!=null&&S.songs.some(s=>s.number===x.number)).length;
-    o.querySelector('#imp').innerHTML=`<p><b>${plan.length} song(s) found</b>${conflicts?` · <span style="color:var(--warn)">${conflicts} number(s) already in use</span>`:''}</p>
+    o.querySelector('#imp').innerHTML=`<p><b>${plan.length} new song(s) found</b>${skipped?` · <span class="mut">${skipped} duplicate(s) skipped</span>`:''}${conflicts?` · <span style="color:var(--warn)">${conflicts} number(s) already in use</span>`:''}</p>
  <div class="tw" style="max-height:30vh;overflow:auto"><table><tr><th>No.</th><th>Title</th><th>Category</th><th>First line</th></tr>${plan.map(x=>`<tr><td>${x.number!=null?x.number:'—'}</td><td>${esc(x.title)}</td><td>${esc(x.category)||'<span class="mut">—</span>'}</td><td class="mut">${esc(firstLine(x.lyrics).slice(0,50))}</td></tr>`).join('')}</table></div>
  <div class="row"><button class="btn alt" id="imgo2">Import ${plan.length} song(s)</button></div>`;
     o.querySelector('#imgo2').onclick=async()=>{
@@ -1007,6 +1013,20 @@ function applyShareLink(){
   if(!S.songs.some(x=>x.id===String(id)))return;
   page='songs';render();songView(id);
 }
+// Loads every song from the database, page by page (the database returns at most 1000 rows per request).
+async function songsAll(cols){
+  const P=1000;let out=[],from=0;
+  for(;;){
+    const r=await sb.from('songs').select(cols).order('id').range(from,from+P-1);
+    if(r.error)return r;
+    out=out.concat(r.data||[]);
+    if(!r.data||r.data.length<P)break;
+    from+=P;
+  }
+  return{data:out,error:null};
+}
+// Titles are compared ignoring capitals, extra spaces and spaces at the ends.
+const normTitle=t=>String(t||'').trim().toLowerCase().replace(/\s+/g,' ');
 function render(){
  document.querySelectorAll('#nav button').forEach(b=>{b.classList.toggle('on',b.dataset.p===page);
   if(b.dataset.p==='admin'){const n=pendingN();b.innerHTML='Admin'+(admin&&n?`<span class="badge">${n}</span>`:'')}});
