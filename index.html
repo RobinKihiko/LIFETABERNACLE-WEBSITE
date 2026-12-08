@@ -779,8 +779,9 @@ const fontFor=n=>n<=3?'7vmin':n<=6?'5.6vmin':n<=9?'4.4vmin':'3.6vmin';
 // One slide per stanza (sections stay together), plus a title slide first.
 function slidesOf(s){
   const canon=formatLyrics(s.lyrics);
-  const out=[{title:true,label:'',lines:[]}];
-  if(!canon)return out;
+  const out=[];
+  // a song with no lyrics still shows its title, so the slideshow is never empty
+  if(!canon)return [{title:true,label:'',lines:[]}];
   canon.split(/\n\s*\n/).forEach(b=>{
     const ls=b.split('\n');let label='';
     const m=ls[0].match(/^\[(.+)\]$/);
