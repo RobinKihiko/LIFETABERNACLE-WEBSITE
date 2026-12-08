@@ -191,7 +191,7 @@ const DB={
   const[a,b,c,d]=await Promise.all([sb.from('members').select('id,name,pledge,previous_balance').order('id'),sb.from('redemptions').select('id,member_id,amount,redeemed_on,verified').order('id'),songsAll('id,number,title,lyrics,category,bg'),sb.from('song_categories').select('id,name').order('name')]);
   if(fail(a.error)||fail(b.error))return;
   let sr=c;for(const cols of ['id,number,title,lyrics,category','id,number,title,lyrics']){if(!sr.error)break;sr=await songsAll(cols)}
-  if(!sr.error&&sr.data)S.songs=sr.data.map(x=>({id:String(x.id),number:x.number==null?null:+x.number,title:x.title||'',lyrics:x.lyrics||'',category:x.category||'',bg:x.bg||''}));else console.warn('Songs not loaded. Run songs-setup.sql in Supabase.',sr.error);
+  if(!sr.error&&sr.data)S.songs=sr.data.map(x=>({id:String(x.id),number:x.number==null?null:+x.number,title:x.title||'',lyrics:x.lyrics||'',category:x.category||DEFAULT_CAT,bg:x.bg||''}));else console.warn('Songs not loaded. Run songs-setup.sql in Supabase.',sr.error);
   if(!d.error&&d.data)S.cats=d.data.map(x=>({id:String(x.id),name:x.name}));
   if(!window._shareDone&&S.songs.length){window._shareDone=1;applyShareLink()}
   S.members=a.data.map(m=>({id:String(m.id),name:m.name,pledge:+m.pledge,previousBalance:+(m.previous_balance||0)}));
@@ -213,9 +213,9 @@ const DB={
   if(fail(error))return;const count=(data||[]).length;closeM();toast('✓ '+count+' payment(s) successfully verified');await this.load()},
  async verAll(){const ids=S.reds.filter(r=>!r.ok).map(r=>r.id);return this.verifySelected(ids)},
  async delR(id){if(!sb){S.reds=S.reds.filter(r=>r.id!==id);save();return render()}fail((await sb.from('redemptions').delete().eq('id',id)).error);await this.load()},
- async addSong(x){if(!sb){S.songs.push({...x,id:'s'+(S.n++)});save();render();return true}const{error}=await sb.from('songs').insert({number:x.number,title:x.title,lyrics:x.lyrics,category:x.category||null,bg:x.bg||null});if(fail(error))return false;await this.load();return true},
- async addSongs(list){if(!sb){list.forEach(x=>S.songs.push({...x,id:'s'+(S.n++)}));save();render();return true}for(let i=0;i<list.length;i+=200){const{error}=await sb.from('songs').insert(list.slice(i,i+200).map(x=>({number:x.number,title:x.title,lyrics:x.lyrics,category:x.category||null,bg:x.bg||null})));if(fail(error))return false}await this.load();return true},
- async updSong(id,x){if(!sb){Object.assign(S.songs.find(s=>s.id===String(id)),x);save();render();return true}const{error}=await sb.from('songs').update({number:x.number,title:x.title,lyrics:x.lyrics,category:x.category||null,bg:x.bg||null}).eq('id',id);if(fail(error))return false;await this.load();return true},
+ async addSong(x){if(!sb){S.songs.push({...x,id:'s'+(S.n++)});save();render();return true}const{error}=await sb.from('songs').insert({number:x.number,title:x.title,lyrics:x.lyrics,category:x.category||DEFAULT_CAT,bg:x.bg||null});if(fail(error))return false;await this.load();return true},
+ async addSongs(list){if(!sb){list.forEach(x=>S.songs.push({...x,id:'s'+(S.n++)}));save();render();return true}for(let i=0;i<list.length;i+=200){const{error}=await sb.from('songs').insert(list.slice(i,i+200).map(x=>({number:x.number,title:x.title,lyrics:x.lyrics,category:x.category||DEFAULT_CAT,bg:x.bg||null})));if(fail(error))return false}await this.load();return true},
+ async updSong(id,x){if(!sb){Object.assign(S.songs.find(s=>s.id===String(id)),x);save();render();return true}const{error}=await sb.from('songs').update({number:x.number,title:x.title,lyrics:x.lyrics,category:x.category||DEFAULT_CAT,bg:x.bg||null}).eq('id',id);if(fail(error))return false;await this.load();return true},
  async delSong(id){if(!sb){S.songs=S.songs.filter(s=>s.id!==String(id));save();render();return true}const{error}=await sb.from('songs').delete().eq('id',id);if(fail(error))return false;await this.load();return true},
  async setAllBg(bg){if(!sb){S.songs.forEach(s=>{s.bg=bg});save();render();return true}const{error}=await sb.from('songs').update({bg:bg||null}).not('id','is',null);if(fail(error))return false;await this.load();return true},
  async renumber(list){if(!sb){list.forEach(x=>{const s=S.songs.find(y=>y.id===String(x.id));if(s)s.number=x.number});save();render();return true}const res=await Promise.all(list.map(x=>sb.from('songs').update({number:x.number}).eq('id',x.id)));const bad=res.find(r=>r.error);if(fail(bad&&bad.error))return false;await this.load();return true},
@@ -226,8 +226,8 @@ const DB={
   const ops=[sb.from('songs').update({category:newName}).eq('category',oldName)];if(id)ops.push(sb.from('song_categories').update({name:newName}).eq('id',id));
   const res=await Promise.all(ops);const bad=res.find(r=>r.error);if(fail(bad&&bad.error))return false;await this.load();return true},
  async delCat(id,name){
-  if(!sb){S.cats=(S.cats||[]).filter(c=>c.id!==String(id));S.songs.forEach(s=>{if(s.category===name)s.category=''});save();render();return true}
-  const ops=[sb.from('songs').update({category:null}).eq('category',name)];if(id)ops.push(sb.from('song_categories').delete().eq('id',id));
+  if(!sb){S.cats=(S.cats||[]).filter(c=>c.id!==String(id));S.songs.forEach(s=>{if(s.category===name)s.category=DEFAULT_CAT});save();render();return true}
+  const ops=[sb.from('songs').update({category:DEFAULT_CAT}).eq('category',name)];if(id)ops.push(sb.from('song_categories').delete().eq('id',id));
   const res=await Promise.all(ops);const bad=res.find(r=>r.error);if(fail(bad&&bad.error))return false;await this.load();return true},
  async login(u,p){if(!sb){alert('Supabase is not configured. Check the project URL and publishable key.');return false;}const typed=u.trim().toLowerCase();const em=ADMIN_EMAILS.find(e=>e.toLowerCase()===typed)||(u.trim()==='Benard'?ADMIN_EMAIL:null);if(!em)return false;const{data,error}=await sb.auth.signInWithPassword({email:em,password:p});if(!error)adminEmail=(data.user&&data.user.email)||em;return!error},
  async out(){if(sb)await sb.auth.signOut();admin=false;await this.load()},
@@ -374,7 +374,8 @@ function redPage(){const t=rqv.toLowerCase(),L=S.reds.filter(r=>r.ok&&(!t||(mem(
  <div class="card"><div class="tw"><table><tr><th>Date</th><th>Member</th><th>Amount</th></tr>${rows||'<tr><td colspan=3 class="mut">No verified redemptions yet.</td></tr>'}</table></div></div>`}
 // ===== SONGS (Praise Team) =====
 const songSort=(a,b)=>((a.number==null)-(b.number==null))||((a.number||0)-(b.number||0))||a.title.localeCompare(b.title);
-const catNames=()=>[...new Set([...(S.cats||[]).map(c=>c.name),...S.songs.map(s=>s.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
+const DEFAULT_CAT='Custom';
+const catNames=()=>[...new Set([DEFAULT_CAT,...(S.cats||[]).map(c=>c.name),...S.songs.map(s=>s.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
 function songFilter(t,cat){const s=String(t||'').trim().replace(/^#/,'').toLowerCase();const num=/^\d+$/.test(s);return S.songs.filter(x=>(!cat||x.category===cat)&&(!s||(num?x.number===+s:x.title.toLowerCase().includes(s)))).sort(songSort)}
 function nextNum(){const ns=S.songs.map(s=>s.number).filter(n=>n!=null);return ns.length?Math.max(...ns)+1:1}
 function firstLine(lyrics){return String(lyrics||'').split('\n').find(l=>l.trim()&&!/^\[.*\]$/.test(l.trim()))||''}
@@ -475,7 +476,7 @@ function songEdit(id){
   const s=id?S.songs.find(x=>x.id===String(id)):null;
   const o=modal(`<h3>${s?'Edit song':'Add song'}</h3>
  <div class="row" style="margin-top:0;align-items:flex-end"><div style="flex:0 0 100px"><label>Number</label><input id="sn" type="number" min="0" value="${s&&s.number!=null?s.number:nextNum()}"></div><div style="flex:1;min-width:150px"><label>Song title</label><input id="st" value="${esc(s?s.title:'')}" placeholder="Song name"></div></div>
- <div class="row" style="margin-top:0;align-items:flex-end"><div style="flex:1;min-width:150px"><label>Category</label><select id="scat">${catOptions(s?s.category||'':saCat,'No category')}</select></div><div style="flex:1;min-width:150px"><label>Slide background</label><select id="sbg">${BGS.map(b=>`<option value="${b.k}"${(s&&s.bg||'')===b.k?' selected':''}>${b.n}</option>`).join('')}</select></div></div>
+ <div class="row" style="margin-top:0;align-items:flex-end"><div style="flex:1;min-width:150px"><label>Category</label><select id="scat">${catOptions(s?s.category||DEFAULT_CAT:saCat||DEFAULT_CAT,DEFAULT_CAT)}</select></div><div style="flex:1;min-width:150px"><label>Slide background</label><select id="sbg">${BGS.map(b=>`<option value="${b.k}"${(s&&s.bg||'')===b.k?' selected':''}>${b.n}</option>`).join('')}</select></div></div>
  <label>Lyrics: paste or type here</label>
  <div class="row" style="margin-top:4px"><button class="btn sm ghost" type="button" data-ins="[Verse]">+ Verse</button><button class="btn sm ghost" type="button" data-ins="[Chorus]">+ Chorus</button><button class="btn sm ghost" type="button" data-ins="[Bridge]">+ Bridge</button><span class="sp"></span><button class="btn sm alt" type="button" id="sfmt">Auto-format</button></div>
  <textarea id="sly" rows="10" style="margin-top:6px">${esc(s?s.lyrics:'')}</textarea>
@@ -500,7 +501,7 @@ function songEdit(id){
     if(dup)return alert('A song called "'+dup.title+'" already exists.');
     const clash=number!=null?S.songs.find(x=>x.number===number&&(!s||x.id!==s.id)):null;
     if(clash&&!confirm(`Number ${number} is already used by "${clash.title}". Save anyway?`))return;
-    const rec={number,title,category:o.querySelector('#scat').value,bg:bgSel.value,lyrics:formatLyrics(ta.value)};
+    const rec={number,title,category:o.querySelector('#scat').value||DEFAULT_CAT,bg:bgSel.value,lyrics:formatLyrics(ta.value)};
     const ok=s?await DB.updSong(s.id,rec):await DB.addSong(rec);
     if(ok){closeM();toast('✓ Song saved')}
   };
@@ -523,13 +524,15 @@ function songCats(){
     if(await DB.addCat(n))reopen();
   };
   o.querySelectorAll('[data-ren]').forEach(b=>b.onclick=async()=>{
-    const old=b.dataset.ren;const n=(prompt('Rename category',old)||'').trim().replace(/\s+/g,' ');
+    const old=b.dataset.ren;if(old===DEFAULT_CAT)return alert('Custom is the default category and cannot be renamed.');
+    const n=(prompt('Rename category',old)||'').trim().replace(/\s+/g,' ');
     if(!n||n===old)return;
     if(await DB.renCat(b.dataset.id,old,n))reopen();
   });
   o.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
     const old=b.dataset.del;const count=S.songs.filter(s=>s.category===old).length;
-    if(!confirm(`Delete category "${old}"?${count?` ${count} song(s) will have no category.`:''}`))return;
+    if(old===DEFAULT_CAT)return alert('Custom is the default category and cannot be deleted.');
+    if(!confirm(`Delete category "${old}"?${count?` ${count} song(s) will move to Custom.`:''}`))return;
     if(await DB.delCat(b.dataset.id,old))reopen();
   });
 }
@@ -690,7 +693,7 @@ function songImport(){
  <p class="mut">Import from a Word (.docx), PowerPoint (.pptx), OpenDocument (.odt, .odp), Excel (.xlsx), text, CSV or JSON file, or paste text below. Old .doc, .ppt and .xls files: open them and use Save As to convert to .docx, .pptx or .xlsx first.</p>
  <label>Choose a file</label><input type="file" id="imf" accept=".docx,.pptx,.odt,.odp,.xlsx,.txt,.csv,.json">
  <label>Or paste songs</label><textarea id="imt" rows="6"></textarea>
- <div class="row" style="margin-top:6px;align-items:flex-end"><div style="flex:1;min-width:160px"><label>Category for these songs</label><select id="imc"><option value="">No category</option>${catNames().map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="__file">Use category from file (if any)</option><option value="__new">+ New category…</option></select></div><div style="flex:1;min-width:160px;display:none" id="imcnw"><label>New category name</label><input id="imcn" placeholder="e.g. Hymns"></div></div>
+ <div class="row" style="margin-top:6px;align-items:flex-end"><div style="flex:1;min-width:160px"><label>Category for these songs</label><select id="imc"><option value="">Custom (default)</option>${catNames().map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="__file">Use category from file (if any)</option><option value="__new">+ New category…</option></select></div><div style="flex:1;min-width:160px;display:none" id="imcnw"><label>New category name</label><input id="imcn" placeholder="e.g. Hymns"></div></div>
  <div class="row" style="margin-top:6px;align-items:flex-end"><div style="flex:2;min-width:200px"><label>Split into songs</label><select id="imsp"><option value="auto">Automatic (numbered titles or --- lines)</option><option value="blank">Blank lines or slides separate songs (first line = title)</option><option value="one">Whole file is one song</option></select></div><div style="flex:1;min-width:150px"><label>Numbering</label><select id="imn"><option value="file">Use numbers from the file</option><option value="auto">Auto-number in order</option><option value="none">No numbers</option></select></div><div style="flex:0 0 100px"><label>Start at</label><input id="ims" type="number" min="0" value="${nextNum()}"></div></div>
  <div class="row"><button class="btn" id="imgo">Preview songs</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>
  <div id="imp"></div>`,'wide');
@@ -722,7 +725,7 @@ function songImport(){
     const planAll=found.map((x,i)=>({
       number:mode==='auto'?start+i:mode==='none'?null:x.number,
       title:x.title,lyrics:x.lyrics,
-      category:catSel==='__file'?x.category:catSel==='__new'?newCat:catSel
+      category:(catSel==='__file'?x.category:catSel==='__new'?newCat:catSel)||DEFAULT_CAT
     }));
     const seen=new Set(S.songs.map(x=>normTitle(x.title)));
     const plan=planAll.filter(x=>{const k=normTitle(x.title);if(seen.has(k))return false;seen.add(k);return true});
