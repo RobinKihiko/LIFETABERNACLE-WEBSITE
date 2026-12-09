@@ -434,12 +434,8 @@ function songCards(list,query){
   if(!list.length)return'<p class="mut">No songs match your search.</p>';
   const qq=String(query||'').trim().replace(/^#/,'').toLowerCase();
   const textQ=qq&&!/^\d+$/.test(qq)?qq:'';
-  return'<div class="list">'+list.map(s=>{
-    const inTitle=textQ&&String(s.title).toLowerCase().includes(textQ);
-    const hit=textQ&&!inTitle?lyricHit(s,textQ):null;
-    const sub=hit?hilite(hit.trim(),textQ):esc(firstLine(s.lyrics).slice(0,80));
-    return `<div class="m" data-s="${s.id}"><b>${s.number!=null?'<span class="snum">#'+s.number+'</span>':''}${hilite(s.title,textQ)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span> ':''}${sub}</span></div>`;
-  }).join('')+'</div>';
+  // the list shows only the song title (search still looks at numbers, titles and lyrics)
+  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b>${hilite(s.title,textQ)}</b></div>`).join('')+'</div>';
 }
 function wireSongCards(){document.querySelectorAll('#sl [data-s]').forEach(e=>e.onclick=()=>songView(e.dataset.s));setupSongHighlight();kbApply()}
 // Highlights the song card that is in the middle of the screen while scrolling (phones and desktops).
