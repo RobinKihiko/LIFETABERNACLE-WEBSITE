@@ -691,8 +691,21 @@ function parseSongs(raw,name,split='auto'){
 const SLIDE_CHORUS=/^\s*\[?\s*(chorus|refrain)\s*\]?\s*:?\s*$/i;
 const SLIDE_VERSE=/^\s*\[?\s*(?:verse\s*)?([1-9])\s*\]?\s*[.):-]?\s*$/i;
 // Turns the slide text into "[Chorus]" / "[Verse 1]" sections. Slides are separated by blank lines.
-function formatSlideLyrics(text){
-  const lines=String(text||'').replace(/\r\n?/g,'\n').split('\n').map(l=>l.replace(/\s+/g,' ').trim());
+// Lines that only repeat the song's title or number (e.g. "Holy Holy", "12", "Song 12", "#12") are not lyrics.
+const normLine=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function isHeadingLine(line,title,number){
+  const n=normLine(line),t=normLine(title);
+  if(!n)return false;
+  if(t&&n===t)return true;
+  if(number!=null){
+    const num=String(number);
+    if(n===num&&number>4)return true;            // a bare song number (1-4 are verse labels)
+    if(n===('song '+num)||(t&&n===(num+' '+t)))return true;
+  }
+  return false;
+}
+function formatSlideLyrics(text,title,number){
+  const lines=String(text||'').replace(/\r\n?/g,'\n').split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(l=>!isHeadingLine(l,title,number));
   const segs=[];let cur=null,pending=null;
   const start=label=>{cur={label,lines:[]};segs.push(cur);return cur};
   for(const l of lines){
@@ -729,7 +742,9 @@ function formatSlideLyrics(text){
 function songFromSlides(fileName,text){
   const base=String(fileName||'').replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/\s+/g,' ').trim();
   const m=base.match(/^(\d{1,4})\s*[-._)]?\s+(.+)$/);
-  return{number:m?parseInt(m[1],10):null,title:(m?m[2]:base)||'Untitled song',category:'',lyrics:formatSlideLyrics(text)};
+  const number=m?parseInt(m[1],10):null;
+  const title=(m?m[2]:base)||'Untitled song';
+  return{number,title,category:'',lyrics:formatSlideLyrics(text,title,number)};
 }
 function songImport(){
   let docs=[];   // loaded files: {name, text, ext, parseName}
