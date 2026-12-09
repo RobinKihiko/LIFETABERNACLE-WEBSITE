@@ -241,6 +241,7 @@ const DB={
   setInterval(()=>this.soft(),15000)}};
 let LIVE_YEAR=new Date().getFullYear(),CLOSED=[],yearSel=null;
 let sq='',saq='',sCat='',saCat='';
+let sView='title';   // public Songs page: 'title' or 'lyrics' (lyrics start)
 let songSel=new Set();
 let page='home',view='grid',sortBy='id',adminEmail='',admin=false,q='',aq='',rqv='',tab='members',redFilter='pending',lastKey='',memberBalancesOnly=true;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -376,7 +377,7 @@ function redPage(){const t=rqv.toLowerCase(),L=S.reds.filter(r=>r.ok&&(!t||(mem(
 const songSort=(a,b)=>((a.number==null)-(b.number==null))||((a.number||0)-(b.number||0))||a.title.localeCompare(b.title);
 const DEFAULT_CAT='Custom';
 const catNames=()=>[...new Set([DEFAULT_CAT,...(S.cats||[]).map(c=>c.name),...S.songs.map(s=>s.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
-function songFilter(t,cat){const s=String(t||'').trim().replace(/^#/,'').toLowerCase();const num=/^\d+$/.test(s);return S.songs.filter(x=>(!cat||x.category===cat)&&(!s||(num?x.number===+s:x.title.toLowerCase().includes(s)))).sort(songSort)}
+function songFilter(t,cat,view){const s=String(t||'').trim().replace(/^#/,'').toLowerCase();const num=/^\d+$/.test(s);return S.songs.filter(x=>(!cat||x.category===cat)&&(!s||(num?x.number===+s:(view==='lyrics'?(firstLine(x.lyrics)||x.title):x.title).toLowerCase().includes(s)))).sort(songSort)}
 function nextNum(){const ns=S.songs.map(s=>s.number).filter(n=>n!=null);return ns.length?Math.max(...ns)+1:1}
 function firstLine(lyrics){return String(lyrics||'').split('\n').find(l=>l.trim()&&!/^\[.*\]$/.test(l.trim()))||''}
 function catOptions(sel,allLabel){return `<option value="">${allLabel}</option>`+catNames().map(n=>`<option value="${esc(n)}"${n===sel?' selected':''}>${esc(n)}</option>`).join('')}
@@ -415,9 +416,9 @@ function formatLyricsHTML(text){
   }).join('');
 }
 
-function songCards(list){
+function songCards(list,view){
   if(!list.length)return'<p class="mut">No songs match your search.</p>';
-  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b>${esc(s.title)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span>':''}</span></div>`).join('')+'</div>';
+  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b>${esc(view==='lyrics'?(firstLine(s.lyrics)||s.title):s.title)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span>':''}</span></div>`).join('')+'</div>';
 }
 function wireSongCards(){document.querySelectorAll('#sl [data-s]').forEach(e=>e.onclick=()=>songView(e.dataset.s));setupSongHighlight();kbApply()}
 // Highlights the song card that is in the middle of the screen while scrolling (phones and desktops).
@@ -438,15 +439,16 @@ function setupSongHighlight(){
 }
 function redrawSongs(){
   const box=$('#sl');if(!box)return;
-  const l=songFilter(sq,sCat);box.innerHTML=songCards(l);wireSongCards();
+  const l=songFilter(sq,sCat,sView);box.innerHTML=songCards(l,sView);wireSongCards();
   const c=$('#sgCount');if(c)c.textContent=l.length+' song'+(l.length===1?'':'s');
 }
 function songsPage(){
-  const n=songFilter(sq,sCat).length;
-  return `<h2>Songs</h2><p class="mut">Praise Team song list. Search by song number or name, pick a category, then tap a song to read the lyrics.</p>
- <div class="row" style="margin-top:8px"><input id="sg" placeholder="Search by number or name…" value="${esc(sq)}" style="max-width:340px" autocomplete="off"><button class="btn" id="sgBtn">Search</button><button class="btn ghost" id="sgClr">Clear</button></div>
+  const n=songFilter(sq,sCat,sView).length;
+  return `<h2>Songs</h2><p class="mut">Praise Team song list. Choose how to view the songs, search by song number or name (or lyrics start), pick a category, then tap a song to read the lyrics.</p>
+ <div class="row" style="margin-top:8px" role="group" aria-label="View songs by"><button class="btn ${sView==='title'?'':'ghost'}" data-sv="title">By title</button><button class="btn ${sView==='lyrics'?'':'ghost'}" data-sv="lyrics">By lyrics start</button></div>
+ <div class="row" style="margin-top:8px"><input id="sg" placeholder="${sView==='lyrics'?'Search by lyrics start or number…':'Search by number or name…'}" value="${esc(sq)}" style="max-width:340px" autocomplete="off"><button class="btn" id="sgBtn">Search</button><button class="btn ghost" id="sgClr">Clear</button></div>
  <div class="row" style="margin-top:8px"><select id="sc" class="catsel" aria-label="Filter by category">${catOptions(sCat,'All categories')}</select><span class="sp"></span><span class="mut" id="sgCount">${n} song${n===1?'':'s'}</span></div>
- <div id="sl">${songCards(songFilter(sq,sCat))}</div>`;
+ <div id="sl">${songCards(songFilter(sq,sCat,sView),sView)}</div>`;
 }
 
 // ----- admin -----
@@ -1122,6 +1124,7 @@ function render(){
   const sa=$('#sa');if(sa){sa.oninput=()=>{saq=sa.value;const p=sa.selectionStart;render();const n=$('#sa');n.focus();n.setSelectionRange(p,p)};const sac=$('#sac');if(sac)sac.onchange=()=>{saCat=sac.value;render()}}
   const sg=$('#sg');if(sg){const go=()=>{sq=sg.value;redrawSongs()};sg.oninput=go;sg.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}};$('#sgBtn').onclick=go;$('#sgClr').onclick=()=>{sq='';sCat='';render()}}
   const sc=$('#sc');if(sc)sc.onchange=()=>{sCat=sc.value;redrawSongs()};
+  document.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>{sView=b.dataset.sv;render()});
   wireSongCards();
   const li=$('#li');if(li)li.onclick=async()=>{if(await DB.login($('#u').value,$('#p').value)){admin=true;await DB.load()}else alert('Wrong username or password.')}
 }
