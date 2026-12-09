@@ -241,7 +241,7 @@ const DB={
   setInterval(()=>this.soft(),15000)}};
 let LIVE_YEAR=new Date().getFullYear(),CLOSED=[],yearSel=null;
 let sq='',saq='',sCat='',saCat='';
-let sView='title';   // public Songs page: 'title' or 'lyrics' (lyrics start)
+let sView='lyrics';   // public Songs page shows the lyrics start only
 let songSel=new Set();
 let page='home',view='grid',sortBy='id',adminEmail='',admin=false,q='',aq='',rqv='',tab='members',redFilter='pending',lastKey='',memberBalancesOnly=true;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -418,7 +418,7 @@ function formatLyricsHTML(text){
 
 function songCards(list,view){
   if(!list.length)return'<p class="mut">No songs match your search.</p>';
-  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b>${esc(view==='lyrics'?(firstLine(s.lyrics)||s.title):s.title)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span>':''}</span></div>`).join('')+'</div>';
+  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b>${view==='lyrics'&&s.number!=null?'<span class="snum">#'+s.number+'</span>':''}${esc(view==='lyrics'?(firstLine(s.lyrics)||s.title):s.title)}</b><span class="mut">${s.category?'<span class="catb">'+esc(s.category)+'</span>':''}</span></div>`).join('')+'</div>';
 }
 function wireSongCards(){document.querySelectorAll('#sl [data-s]').forEach(e=>e.onclick=()=>songView(e.dataset.s));setupSongHighlight();kbApply()}
 // Highlights the song card that is in the middle of the screen while scrolling (phones and desktops).
@@ -444,8 +444,7 @@ function redrawSongs(){
 }
 function songsPage(){
   const n=songFilter(sq,sCat,sView).length;
-  return `<h2>Songs</h2><p class="mut">Praise Team song list. Choose how to view the songs, search by song number or name (or lyrics start), pick a category, then tap a song to read the lyrics.</p>
- <div class="row" style="margin-top:8px" role="group" aria-label="View songs by"><button class="btn ${sView==='title'?'':'ghost'}" data-sv="title">By title</button><button class="btn ${sView==='lyrics'?'':'ghost'}" data-sv="lyrics">By lyrics start</button></div>
+  return `<h2>Songs</h2><p class="mut">Praise Team song list. Search by song number or by the start of the lyrics, pick a category, then tap a song to read the lyrics.</p>
  <div class="row" style="margin-top:8px"><input id="sg" placeholder="${sView==='lyrics'?'Search by lyrics start or number…':'Search by number or name…'}" value="${esc(sq)}" style="max-width:340px" autocomplete="off"><button class="btn" id="sgBtn">Search</button><button class="btn ghost" id="sgClr">Clear</button></div>
  <div class="row" style="margin-top:8px"><select id="sc" class="catsel" aria-label="Filter by category">${catOptions(sCat,'All categories')}</select><span class="sp"></span><span class="mut" id="sgCount">${n} song${n===1?'':'s'}</span></div>
  <div id="sl">${songCards(songFilter(sq,sCat,sView),sView)}</div>`;
