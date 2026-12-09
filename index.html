@@ -687,38 +687,94 @@ function parseSongs(raw,name,split='auto'){
   return out.filter(x=>String(x.title).trim()||String(x.lyrics).trim()).map(x=>({number:x.number,title:String(x.title||'').replace(/\s+/g,' ').trim()||'Untitled song',category:String(x.category||'').trim(),lyrics:formatLyrics(x.lyrics)}));
 }
 
+// ----- PowerPoint: one file = one song; verses and chorus are detected from the slides -----
+const SLIDE_CHORUS=/^\s*\[?\s*(chorus|refrain)\s*\]?\s*:?\s*$/i;
+const SLIDE_VERSE=/^\s*\[?\s*(?:verse\s*)?([1-9])\s*\]?\s*[.):-]?\s*$/i;
+// Turns the slide text into "[Chorus]" / "[Verse 1]" sections. Slides are separated by blank lines.
+function formatSlideLyrics(text){
+  const lines=String(text||'').replace(/\r\n?/g,'\n').split('\n').map(l=>l.replace(/\s+/g,' ').trim());
+  const segs=[];let cur=null,pending=null;
+  const start=label=>{cur={label,lines:[]};segs.push(cur);return cur};
+  for(const l of lines){
+    if(!l){
+      // a slide that held only a label passes its label on to the next slide
+      if(cur&&cur.lines.length===0){pending=cur.label;segs.splice(segs.indexOf(cur),1)}
+      cur=null;continue;
+    }
+    const isCh=SLIDE_CHORUS.test(l),vm=l.match(SLIDE_VERSE);
+    if(isCh||vm){
+      const label=isCh?'Chorus':vm[1];
+      if(cur&&cur.lines.length===0&&cur.label==null)cur.label=label;
+      else start(label);
+      continue;
+    }
+    if(!cur)start(pending);
+    pending=null;
+    cur.lines.push(l);
+  }
+  let last=0;const parts=[];
+  for(const s of segs){
+    if(!s.lines.length)continue;
+    let header;
+    if(s.label==='Chorus')header='[Chorus]';
+    else{
+      const n=s.label?parseInt(s.label,10):last+1;
+      last=n;header='[Verse '+n+']';
+    }
+    parts.push(header+'\n'+s.lines.join('\n'));
+  }
+  return parts.join('\n\n');
+}
+// One PowerPoint file = one song. A number at the start of the file name ("12 Holy Holy.pptx") gives the song number.
+function songFromSlides(fileName,text){
+  const base=String(fileName||'').replace(/\.[^.]+$/,'').replace(/_+/g,' ').replace(/\s+/g,' ').trim();
+  const m=base.match(/^(\d{1,4})\s*[-._)]?\s+(.+)$/);
+  return{number:m?parseInt(m[1],10):null,title:(m?m[2]:base)||'Untitled song',category:'',lyrics:formatSlideLyrics(text)};
+}
 function songImport(){
-  let parseName='';
+  let docs=[];   // loaded files: {name, text, ext, parseName}
   const o=modal(`<h3>Import songs</h3>
- <p class="mut">Import from a Word (.docx), PowerPoint (.pptx), OpenDocument (.odt, .odp), Excel (.xlsx), text, CSV or JSON file, or paste text below. Old .doc, .ppt and .xls files: open them and use Save As to convert to .docx, .pptx or .xlsx first.</p>
- <label>Choose a file</label><input type="file" id="imf" accept=".docx,.pptx,.odt,.odp,.xlsx,.txt,.csv,.json">
- <label>Or paste songs</label><textarea id="imt" rows="6"></textarea>
- <div class="row" style="margin-top:6px;align-items:flex-end"><div style="flex:1;min-width:160px"><label>Category for these songs</label><select id="imc"><option value="">Custom (default)</option>${catNames().map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="__file">Use category from file (if any)</option><option value="__new">+ New category…</option></select></div><div style="flex:1;min-width:160px;display:none" id="imcnw"><label>New category name</label><input id="imcn" placeholder="e.g. Hymns"></div></div>
- <div class="row" style="margin-top:6px;align-items:flex-end"><div style="flex:2;min-width:200px"><label>Split into songs</label><select id="imsp"><option value="auto">Automatic (numbered titles or --- lines)</option><option value="blank">Blank lines or slides separate songs (first line = title)</option><option value="one">Whole file is one song</option></select></div><div style="flex:1;min-width:150px"><label>Numbering</label><select id="imn"><option value="file">Use numbers from the file</option><option value="auto">Auto-number in order</option><option value="none">No numbers</option></select></div><div style="flex:0 0 100px"><label>Start at</label><input id="ims" type="number" min="0" value="${nextNum()}"></div></div>
+ <p class="mut">Choose one or more files. Each PowerPoint (.pptx) file becomes one song, titled from its file name, with its verses and chorus formatted automatically. Word, OpenDocument, Excel, text, CSV and JSON files are also supported, or paste songs below.</p>
+ <label>Choose files (you can select several)</label><input type="file" id="imf" multiple accept=".pptx,.docx,.odt,.odp,.xlsx,.txt,.csv,.json">
+ <div class="mut" id="imfl" style="margin:4px 0"></div>
+ <label>Or paste songs</label><textarea id="imt" rows="5"></textarea>
+ <div class="row" style="margin-top:6px;align-items:flex-end"><div style="flex:1;min-width:160px"><label>Category for these songs</label><select id="imc"><option value="">Custom (default)</option>${catNames().filter(n=>n!==DEFAULT_CAT).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="__file">Use category from file (if any)</option><option value="__new">+ New category…</option></select></div><div style="flex:1;min-width:160px;display:none" id="imcnw"><label>New category name</label><input id="imcn" placeholder="e.g. Hymns"></div></div>
+ <div class="row" style="margin-top:6px;align-items:flex-end"><div style="flex:2;min-width:200px"><label>Split into songs (text files only)</label><select id="imsp"><option value="auto">Automatic (numbered titles or --- lines)</option><option value="blank">Blank lines separate songs (first line = title)</option><option value="one">Whole file is one song</option></select></div><div style="flex:1;min-width:150px"><label>Numbering</label><select id="imn"><option value="file">Use numbers from the file name or file</option><option value="auto">Auto-number in order</option><option value="none">No numbers</option></select></div><div style="flex:0 0 100px"><label>Start at</label><input id="ims" type="number" min="0" value="${nextNum()}"></div></div>
  <div class="row"><button class="btn" id="imgo">Preview songs</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>
  <div id="imp"></div>`,'wide');
   const cSel=o.querySelector('#imc'),cNew=o.querySelector('#imcn'),cNewW=o.querySelector('#imcnw');
   cSel.onchange=()=>{cNewW.style.display=cSel.value==='__new'?'':'none'};
-  o.querySelector('#imt').oninput=()=>{parseName=''};
+  o.querySelector('#imt').oninput=()=>{docs=[];o.querySelector('#imfl').textContent=''};
   o.querySelector('#imf').onchange=async e=>{
-    const f=e.target.files[0];if(!f)return;
-    const ext=f.name.split('.').pop().toLowerCase();
-    try{
-      if(['docx','pptx','odt','odp','xlsx'].includes(ext)){
-        const r=await officeToText(f,ext);
-        o.querySelector('#imt').value=r.text;parseName=r.name;
-      }else{
-        o.querySelector('#imt').value=await f.text();parseName=f.name;
-      }
-      o.querySelector('#imp').innerHTML='';
-    }catch(err){alert('This file could not be read: '+(err.message||err)+'\n\nTip: if it is an old .doc or .ppt file, open it and use Save As to convert it first.')}
+    const files=[...e.target.files];
+    docs=[];const failed=[];
+    for(const f of files){
+      const ext=f.name.split('.').pop().toLowerCase();
+      try{
+        if(['docx','pptx','odt','odp','xlsx'].includes(ext)){const r=await officeToText(f,ext);docs.push({name:f.name,text:r.text,ext,parseName:r.name})}
+        else docs.push({name:f.name,text:await f.text(),ext:'',parseName:f.name});
+      }catch(err){failed.push(f.name+': '+(err.message||err))}
+    }
+    o.querySelector('#imfl').textContent=docs.length?docs.length+' file(s) loaded: '+docs.map(d=>d.name).join(', '):'';
+    o.querySelector('#imp').innerHTML='';
+    if(failed.length)alert('Some files could not be read:\n\n'+failed.join('\n')+'\n\nTip: old .doc, .ppt and .xls files must be saved as .docx, .pptx or .xlsx first.');
   };
   o.querySelector('#imgo').onclick=()=>{
-    const raw=o.querySelector('#imt').value;
-    if(!raw.trim())return alert('Choose a file or paste the songs first.');
-    const found=parseSongs(raw,parseName,o.querySelector('#imsp').value);
-    if(!found.length)return alert('No songs were found. Try a different "Split into songs" option, or check the file.');
+    const split=o.querySelector('#imsp').value;
     const mode=o.querySelector('#imn').value,start=Math.max(0,parseInt(o.querySelector('#ims').value,10)||1);
+    let found=[];
+    if(docs.length){
+      for(const d of docs){
+        if(d.ext==='pptx')found.push(songFromSlides(d.name,d.text));
+        else found=found.concat(parseSongs(d.text,d.parseName,split));
+      }
+    }else{
+      const raw=o.querySelector('#imt').value;
+      if(!raw.trim())return alert('Choose files or paste the songs first.');
+      found=parseSongs(raw,'',split);
+    }
+    found=found.filter(x=>x&&(String(x.title).trim()||String(x.lyrics).trim()));
+    if(!found.length)return alert('No songs were found. Try a different "Split into songs" option, or check the file.');
     const catSel=cSel.value;
     const newCat=cNew.value.trim().replace(/\s+/g,' ');
     if(catSel==='__new'&&!newCat)return alert('Type a name for the new category.');
@@ -733,7 +789,7 @@ function songImport(){
     if(!plan.length)return alert('All of these songs already exist, so nothing was imported.');
     const conflicts=plan.filter(x=>x.number!=null&&S.songs.some(s=>s.number===x.number)).length;
     o.querySelector('#imp').innerHTML=`<p><b>${plan.length} new song(s) found</b>${skipped?` · <span class="mut">${skipped} duplicate(s) skipped</span>`:''}${conflicts?` · <span style="color:var(--warn)">${conflicts} number(s) already in use</span>`:''}</p>
- <div class="tw" style="max-height:30vh;overflow:auto"><table><tr><th>No.</th><th>Title</th><th>Category</th><th>First line</th></tr>${plan.map(x=>`<tr><td>${x.number!=null?x.number:'—'}</td><td>${esc(x.title)}</td><td>${esc(x.category)||'<span class="mut">—</span>'}</td><td class="mut">${esc(firstLine(x.lyrics).slice(0,50))}</td></tr>`).join('')}</table></div>
+ <div class="tw" style="max-height:30vh;overflow:auto"><table><tr><th>No.</th><th>Title</th><th>Category</th><th>Lyrics preview</th></tr>${plan.map(x=>`<tr><td>${x.number!=null?x.number:'—'}</td><td>${esc(x.title)}</td><td>${esc(x.category)}</td><td class="mut">${esc(firstLine(x.lyrics).slice(0,50))}</td></tr>`).join('')}</table></div>
  <div class="row"><button class="btn alt" id="imgo2">Import ${plan.length} song(s)</button></div>`;
     o.querySelector('#imgo2').onclick=async()=>{
       if(conflicts&&!confirm(`${conflicts} number(s) are already used. Import anyway?`))return;
