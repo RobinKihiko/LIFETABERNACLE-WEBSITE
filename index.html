@@ -187,7 +187,14 @@ const sb=(SUPA_URL&&SUPA_KEY&&window.supabase)?supabase.createClient(SUPA_URL,SU
 if(sb)S={n:0,members:[],reds:[]};
 if(!S.songs)S.songs=[];
 if(!S.cats)S.cats=[];
+// Connection problems ("Failed to fetch") show a short notice instead of a blocking alert; repeated notices are limited to one every 30 seconds.
+let lastNetNote=0;
 const fail=e=>{if(e){console.error(e);const m=String(e.message||e);
+ if(/failed to fetch|networkerror|network request failed|load failed|err_internet|err_network/i.test(m)){
+  const now=Date.now();
+  if(now-lastNetNote>30000){lastNetNote=now;toast('Cannot reach the database. Check your internet connection; the page will retry.')}
+  return true;
+ }
  alert(/row-level security|permission denied|JWT/i.test(m)?'Supabase blocked this change.\n\nYour admin session may have expired: log out, sign in again, and retry. If it still fails, run the members and redemptions policy SQL in Supabase.':'Database error: '+m);return true}};
 let toastT;const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),3500)};
 const DB={
