@@ -126,7 +126,7 @@ textarea{padding:9px;border-radius:8px;border:1px solid var(--bd);background:var
 .st-count{opacity:.85;min-width:60px;text-align:center}
 .st-stage{flex:1;min-height:0;display:flex;flex-direction:column;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.35);overflow:hidden;touch-action:pan-y}
 .st-stage.dk{color:#2b1a10;text-shadow:none}
-.sl-body{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4vmin;text-align:center;box-sizing:border-box}
+.sl-body{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2vmin;text-align:center;box-sizing:border-box}
 .sl-title{font-size:9vmin;font-weight:bold;line-height:1.15}
 .sl-num{font-size:3vmin;opacity:.8;margin-top:2vmin}
 .sl-label{font-size:2.6vmin;letter-spacing:.3em;text-transform:uppercase;opacity:.85;margin-bottom:2.5vmin}
@@ -916,10 +916,8 @@ function fitText(body,txt,scale){
   if(!body||!txt)return;
   const fits=(px,m)=>{txt.style.fontSize=px+'px';return body.scrollHeight<=body.clientHeight*m&&body.scrollWidth<=body.clientWidth*m};
   const search=m=>{let lo=8,hi=Math.max(16,body.clientHeight);for(let k=0;k<16;k++){const mid=(lo+hi)/2;if(fits(mid,m))lo=mid;else hi=mid}return lo};
-  const base=search(0.92),full=search(1);
-  let px=base*(scale||1);
-  if(px>base&&!fits(px,1))px=full;
-  txt.style.fontSize=Math.max(8,Math.floor(px))+'px';
+  const best=search(1);
+  txt.style.fontSize=Math.max(8,Math.floor(best*Math.min(scale||1,1)))+'px';
 }
 // Re-fits the slide when the screen size or orientation changes.
 window.addEventListener('resize',()=>{if(stage)stageDraw()});
@@ -1031,7 +1029,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:Georg
 ${bgRules(new URL('.',location.href).href)}
 #p{position:fixed;inset:0;display:flex;flex-direction:column;color:#fff;cursor:pointer}
 #p.dk{color:#2b1a10}
-.sb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4vmin;text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.35)}
+.sb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2vmin;text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.35)}
 #p.dk .sb{text-shadow:none}
 .lab{font-size:2.6vmin;letter-spacing:.3em;text-transform:uppercase;opacity:.85;margin-bottom:2.5vmin}
 .txt{line-height:1.35;font-weight:600}
