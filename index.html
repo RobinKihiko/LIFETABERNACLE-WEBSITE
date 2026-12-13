@@ -1125,34 +1125,43 @@ async function projectSong(id){
   projWin=win;
   toast('Projector opened. Move it to the second screen, click it, then press F for full screen. Press Esc to close.');
 }
+// The projector uses the preview's own style rules and slide markup, so the text looks the same.
+function slideCssText(base){
+  let out='';
+  for(const sheet of document.styleSheets){
+    let rules;try{rules=sheet.cssRules}catch(e){continue}
+    for(const r of rules){
+      const t=r.cssText;
+      if(/^(\.(sl-|st-|bgk-|bg-live|bg-fit|bgprev)|@keyframes bgMove)/.test(t))out+=t+'\n';
+    }
+  }
+  return out.replace(/url\((["']?)assets\//g,'url($1'+base+'assets/');
+}
 function projectorDoc(s,slides,b,start,ratios){
-  const data=JSON.stringify({title:s.title,slides,dark:!!b.dark,cls:bgClass(b.k),start,font:fontCss(s.font),fcolor:s.fcolor||'',ratios:ratios||null}).replace(/</g,'\\u003c');
+  const n=slides.length;
+  const htmls=slides.map((sl,i)=>slideHTML(s,sl,i,n));
+  const data=JSON.stringify({top:(s.number!=null?'#'+s.number+' · ':'')+s.title,html:htmls,cls:bgClass(b.k),dark:!!b.dark,font:fontCss(s.font),fcolor:s.fcolor||'',start,ratios:ratios||null}).replace(/</g,'\\u003c');
+  const base=new URL('.',location.href).href;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(s.title)} · Projector</title><style>
-html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:Georgia,'Times New Roman',serif}
-${bgRules(new URL('.',location.href).href)}
-#p{position:fixed;inset:0;display:flex;flex-direction:column;color:#fff;cursor:pointer}
-#p.dk{color:#2b1a10}
-.sb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2vmin;text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.35)}
-#p.dk .sb{text-shadow:none}
-.lab{font-size:2.6vmin;letter-spacing:.3em;text-transform:uppercase;opacity:.85;margin-bottom:2.5vmin}
-.txt{line-height:1.35;font-weight:600}
-.tt{font-size:9vmin;font-weight:bold;line-height:1.15}
-.ft{font-size:2vmin;opacity:.7;padding:1vmin 3vmin;display:flex;justify-content:space-between}
-.top{text-align:center;font-weight:bold;font-size:clamp(14px,2.6vmin,22px);padding:10px 16px;background:#000c;color:#fff;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hint{position:fixed;left:8px;bottom:6px;font:12px sans-serif;color:#fff;opacity:.35}
-</style></head><body><div id="p"><div class="top" id="tt"></div><div class="sb" id="s"></div><div class="ft"><span id="t"></span><span id="c"></span></div></div>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+${slideCssText(base)}
+.hint{position:fixed;left:8px;bottom:6px;font:12px sans-serif;color:#fff;opacity:.35;pointer-events:none}
+</style></head><body><div id="wrap"><div class="st-top" id="tt"></div><div class="st-stage" id="p"></div></div>
 <div class="hint">← → slides · F full screen · Esc close</div>
 <script>
 ${fitText.toString()}
-const D=${data};let i=D.start||0;const n=D.slides.length;
-const E=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const FS=l=>l<=3?'7vmin':l<=6?'5.6vmin':l<=9?'4.4vmin':'3.6vmin';
+const D=${data};let i=D.start||0;const n=D.html.length;
 function draw(){
-  i=Math.max(0,Math.min(n-1,i));const sl=D.slides[i];const p=document.getElementById('p');
-  p.className=(D.dark?'dk ':'')+D.cls;
-  document.getElementById('s').innerHTML=sl.title?'<div class="tt">'+E(D.title)+'</div>':(sl.label?'<div class="lab">'+E(sl.label)+'</div>':'')+'<div class="txt" style="font-size:'+FS(sl.lines.length)+'">'+sl.lines.map(E).join('<br>')+'</div>';
-  const pe=document.getElementById('p');pe.style.fontFamily=D.font||'';pe.style.color=D.fcolor||'';const bd=document.getElementById('s');fitText(bd,bd.querySelector('.txt'),1);const pt=bd.querySelector('.txt');if(pt&&D.ratios&&D.ratios[i]!=null)pt.style.fontSize=Math.max(8,Math.floor(Math.min(parseFloat(pt.style.fontSize),D.ratios[i]*bd.clientHeight)))+'px';
-  document.getElementById('t').textContent=D.title;document.getElementById('tt').textContent=D.title;document.getElementById('c').textContent=(i+1)+' / '+n;
+  i=Math.max(0,Math.min(n-1,i));
+  const p=document.getElementById('p');
+  p.className='st-stage '+D.cls+(D.dark?' dk':'');
+  p.style.fontFamily=D.font||'';p.style.color=D.fcolor||'';
+  p.innerHTML=D.html[i];
+  document.getElementById('tt').textContent=D.top;
+  const body=p.querySelector('.sl-body'),txt=p.querySelector('.sl-text');
+  fitText(body,txt,1);
+  if(txt&&body&&D.ratios&&D.ratios[i]!=null)txt.style.fontSize=Math.max(8,Math.floor(Math.min(parseFloat(txt.style.fontSize),D.ratios[i]*body.clientHeight)))+'px';
 }
 function toggleFS(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}
 document.addEventListener('keydown',e=>{
@@ -1165,7 +1174,10 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)window.close()});
 document.getElementById('p').onclick=()=>{i++;draw()};
-window.addEventListener('message',e=>{if(e.data&&e.data.type==='slide'){i=e.data.index;draw()}else if(e.data&&e.data.type==='ratios'){D.ratios=e.data.ratios;draw()}});
+window.addEventListener('message',e=>{
+  if(e.data&&e.data.type==='slide'){i=e.data.index;draw()}
+  else if(e.data&&e.data.type==='ratios'){D.ratios=e.data.ratios;draw()}
+});
 draw();
 <\/script></body></html>`;
 }
