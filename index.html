@@ -225,7 +225,7 @@ const fail=e=>{if(e){console.error(e);const m=String(e.message||e);
  alert(/row-level security|permission denied|JWT/i.test(m)?'Supabase blocked this change.\n\nYour admin session may have expired: log out, sign in again, and retry. If it still fails, run the members and redemptions policy SQL in Supabase.':'Database error: '+m);return true}};
 let toastT;const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),3500)};
 const DB={
- loadSoon(){clearTimeout(this._loadT);this._loadT=setTimeout(()=>this.load(),600)},
+ loadSoon(){clearTimeout(this._loadT);this._loadT=setTimeout(()=>{if(!document.getElementById('reader'))this.load()},600)},
  async load(){if(!sb)return render();
   const[a,b,c,d]=await Promise.all([sb.from('members').select('id,name,pledge,previous_balance').order('id'),sb.from('redemptions').select('id,member_id,amount,redeemed_on,verified').order('id'),songsAll('id,number,title,lyrics,category,bg,font,fcolor'),sb.from('song_categories').select('id,name').order('name')]);
   if(fail(a.error)||fail(b.error))return;
@@ -237,7 +237,7 @@ const DB={
   S.members=a.data.map(m=>({id:String(m.id),name:m.name,pledge:+m.pledge,previousBalance:+(m.previous_balance||0)}));
   S.reds=b.data.map(r=>({id:String(r.id),mid:String(r.member_id),amt:+r.amount,date:r.redeemed_on,ok:r.verified}));render()},
  // refresh that never interrupts a form or a typing cursor
- async soft(){if(document.querySelector('.ov')||/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;await this.load()},
+ async soft(){if(document.getElementById('reader')||document.querySelector('.ov')||/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;await this.load()},
  async addM(n,p,prev){if(!sb){S.members.push({id:'m'+(S.n++),name:n,pledge:p,previousBalance:prev});save();return render()}fail((await sb.from('members').insert({name:n,pledge:p,previous_balance:prev})).error);await this.load()},
  async updM(id,n,p,prev){if(!sb){const m=mem(id);m.name=n;m.pledge=p;m.previousBalance=prev;save();return render()}fail((await sb.from('members').update({name:n,pledge:p,previous_balance:prev}).eq('id',id)).error);await this.load()},
  async delM(id){if(!sb){S.members=S.members.filter(m=>m.id!==id);S.reds=S.reds.filter(r=>r.mid!==id);save();return render()}fail((await sb.from('members').delete().eq('id',id)).error);await this.load()},
@@ -1273,7 +1273,7 @@ function openReader(id){
   el.addEventListener('change',onField);
   rdApply();
 }
-function closeReader(){const el=document.getElementById('reader');if(el)el.remove()}
+function closeReader(){const el=document.getElementById('reader');if(el){el.remove();if(sb)DB.soft()}}
 // Loads the Word/PowerPoint reader only when a file is imported (keeps the page light).
 let jszipReady=null;
 function loadJSZip(){
