@@ -1096,33 +1096,32 @@ let gsSel=0,gsId=null,gsRes=[];
 function openSearch(){
   if(stage)return;
   closeM();
-  const o=modal(`<h3>Search songs</h3><p class="mut">Type a song number or name. Press <b>Enter</b> to select the song, then <b>Enter</b> again to ${isDesktop()?'project it to the second screen':'open it as slides'}. Use ↑ ↓ to choose a song and Esc to close.</p>
- <input id="gsq" placeholder="Number or name…" autocomplete="off" style="font-size:1.1rem;padding:12px">
- <div id="gsl" class="list" style="margin-top:10px"></div><div id="gsp" style="margin-top:10px"></div>`,'wide');
+  const o=modal(`<h3>Search songs</h3>
+ <input id="gsq" placeholder="Number, title or lyrics…" autocomplete="off" style="font-size:1.1rem;padding:12px">
+ <p class="mut" style="margin:8px 0">↑ ↓ choose · Enter opens the song as slides${isDesktop()?' · Enter again projects it':''} · Esc closes</p>
+ <div id="gsl" class="list" style="max-height:50vh;overflow:auto"></div>`);
   o.dataset.search='1';
-  const inp=o.querySelector('#gsq'),list=o.querySelector('#gsl'),prev=o.querySelector('#gsp');
-  gsSel=0;gsId=null;
-  const showPrev=r=>{
-    const b=bgOf(r.bg);
-    prev.innerHTML=`<div class="lyrics bgprev ${bgClass(b.k)}${b.dark?' dk':''}">${formatLyricsHTML(r.lyrics)||'<span class="mut">No lyrics added yet.</span>'}</div><p class="mut" style="margin-top:8px">Press Enter again to ${isDesktop()?'project this song':'open it as slides'}.</p>`;
-  };
+  const inp=o.querySelector('#gsq'),list=o.querySelector('#gsl');
+  let sel=0,res=[];
   const draw=()=>{
-    gsRes=songFilter(inp.value,'').slice(0,8);
-    if(gsSel>=gsRes.length)gsSel=0;
-    list.innerHTML=gsRes.length?gsRes.map((x,i)=>`<div class="m gsi${i===gsSel?' on':''}" data-i="${i}"><b><span class="snum">${x.number!=null?'#'+x.number:'—'}</span>${esc(x.title)}</b><span class="mut">${x.category?'<span class="catb">'+esc(x.category)+'</span>':''}</span></div>`).join(''):'<p class="mut">No songs match.</p>';
-    list.querySelectorAll('.gsi').forEach(el=>el.onclick=()=>{gsSel=+el.dataset.i;enter()});
+    res=songFilter(inp.value,'').slice(0,20);
+    if(sel>=res.length)sel=0;
+    list.innerHTML=res.length?res.map((x,i)=>`<div class="m gsi${i===sel?' on':''}" data-i="${i}"><b>${x.number!=null?'<span class="snum">#'+x.number+'</span>':''}${esc(x.title)}</b></div>`).join(''):'<p class="mut">No songs match.</p>';
+    list.querySelectorAll('.gsi').forEach(el=>el.onclick=()=>{sel=+el.dataset.i;open()});
+    const cur=list.querySelector('.gsi.on');if(cur)cur.scrollIntoView({block:'nearest'});
   };
-  const enter=()=>{
-    const r=gsRes[gsSel];if(!r)return;
-    if(gsId!==r.id){gsId=r.id;draw();showPrev(r);return}
+  // Opens the chosen song as the normal slides. On a computer, a second Enter projects it.
+  const open=()=>{
+    const r=res[sel];if(!r)return;
     closeM();
-    if(isDesktop())projectSong(r.id);else openStage(r.id);
+    if(isDesktop()){if(!enterPressed(r.id))openStage(r.id)}
+    else openStage(r.id);
   };
-  inp.oninput=()=>{gsId=null;gsSel=0;draw();prev.innerHTML=''};
+  inp.oninput=()=>{sel=0;draw()};
   inp.onkeydown=e=>{
-    if(e.key==='Enter'){e.preventDefault();enter()}
-    else if(e.key==='ArrowDown'){e.preventDefault();gsSel=Math.min(gsSel+1,gsRes.length-1);draw()}
-    else if(e.key==='ArrowUp'){e.preventDefault();gsSel=Math.max(gsSel-1,0);draw()}
+    if(e.key==='Enter'){e.preventDefault();open()}
+    else if(e.key==='ArrowDown'){e.preventDefault();sel=Math.min(sel+1,res.length-1);draw()}
+    else if(e.key==='ArrowUp'){e.preventDefault();sel=Math.max(sel-1,0);draw()}
     else if(e.key==='Escape'){e.preventDefault();closeM()}
   };
   draw();
