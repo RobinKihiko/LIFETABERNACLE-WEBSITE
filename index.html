@@ -274,9 +274,8 @@ if(!sb){list.forEach(x=>{const s=S.songs.find(y=>y.id===String(x.id));if(s)s.num
  async login(u,p){if(!sb){alert('Supabase is not configured. Check the project URL and publishable key.');return false;}const typed=u.trim().toLowerCase();const em=ADMIN_EMAILS.find(e=>e.toLowerCase()===typed)||(u.trim()==='Benard'?ADMIN_EMAIL:null);if(!em)return false;const{data,error}=await sb.auth.signInWithPassword({email:em,password:p});if(!error)adminEmail=(data.user&&data.user.email)||em;return!error},
  async out(){if(sb)await sb.auth.signOut();admin=false;await this.load()},
  async loadYears(){if(!sb)return;const[c,y]=await Promise.all([sb.from('year_closings').select('year,closed_at,members,reds').order('year'),sb.from('app_state').select('live_year').eq('id',1).maybeSingle()]);if(!c.error)CLOSED=(c.data||[]).map(normYear);if(!y.error&&y.data)LIVE_YEAR=+y.data.live_year},
- async init(){if(sb){const{data}=await sb.auth.getSession();admin=!!data.session;adminEmail=(data.session&&data.session.user.email)||'';sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT'||!s){admin=false;adminEmail='';render()}})}render();
-  if(sb){try{await sb.rpc('close_year_if_due')}catch(e){console.error(e)}}
-  await Promise.all([this.load(),sb?this.loadYears():null]);
+ async init(){if(sb){const{data}=await sb.auth.getSession();admin=!!data.session;adminEmail=(data.session&&data.session.user.email)||'';sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT'||!s){admin=false;adminEmail='';render()}})}await this.load();
+  if(sb){try{await sb.rpc('close_year_if_due');await this.loadYears();await this.load()}catch(e){console.error(e)}}
   if(sb){ // live sync: any change to redemptions (new pledge, verification) refreshes every open screen
    sb.channel('lt-redemptions').on('postgres_changes',{event:'*',schema:'public',table:'redemptions'},p=>{
      if(p.eventType==='INSERT'&&admin)toast('New pledge redemption awaiting verification');
@@ -472,14 +471,25 @@ function hilite(text,q){
   if(i<0)return esc(t);
   return esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+q.length))+'</mark>'+esc(t.slice(i+q.length));
 }
+// Songs appear in batches of 20 as you scroll down (like the search results), so the page stays light.
+let slLimit=20,slKey='',moreObs=null;
 function songCards(list,query){
   if(!list.length)return'<p class="mut">No songs match your search.</p>';
   const qq=String(query||'').trim().replace(/^#/,'').toLowerCase();
   const textQ=qq&&!/^\d+$/.test(qq)?qq:'';
-  // the list shows only the song number and title (search still looks at numbers, titles and lyrics)
-  return'<div class="list">'+list.map(s=>`<div class="m" data-s="${s.id}"><b>${s.number!=null?'<span class="snum">#'+s.number+'</span>':''}${hilite(s.title,textQ)}</b></div>`).join('')+'</div>';
+  const shown=list;
+  const more='';
+  return'<div class="list">'+shown.map(s=>`<div class="m" data-s="${s.id}"><b>${s.number!=null?'<span class="snum">#'+s.number+'</span>':''}${hilite(s.title,textQ)}</b></div>`).join('')+'</div>'+more;
 }
-function wireSongCards(){document.querySelectorAll('#sl [data-s]').forEach(e=>e.onclick=()=>isDesktop()?songView(e.dataset.s):openReader(e.dataset.s));setupSongHighlight();kbApply()}
+// When the bottom of the list comes into view, show the next 20 songs.
+function setupMoreObserver(){
+  if(moreObs){moreObs.disconnect();moreObs=null}
+  const sen=document.getElementById('slmore');
+  if(!sen||!('IntersectionObserver' in window))return;
+  moreObs=new IntersectionObserver(en=>{if(en.some(x=>x.isIntersecting)){slLimit+=20;redrawSongs()}},{rootMargin:'400px 0px'});
+  moreObs.observe(sen);
+}
+function wireSongCards(){document.querySelectorAll('#sl [data-s]').forEach(e=>e.onclick=()=>isDesktop()?songView(e.dataset.s):openReader(e.dataset.s));setupSongHighlight();setupMoreObserver();kbApply()}
 // Highlights the song card that is in the middle of the screen while scrolling (phones and desktops).
 let songObs=null;
 function setupSongHighlight(){
@@ -498,7 +508,8 @@ function setupSongHighlight(){
 }
 function redrawSongs(){
   const box=$('#sl');if(!box)return;
-  const l=songFilter(sq,sCat);box.innerHTML=songCards(l,sq);wireSongCards();
+  const key=sq+'|'+sCat;if(key!==slKey){slKey=key;slLimit=20}
+  const l=songFilter(sq,sCat);box.innerHTML=songCards(l,sq);wireSongCards();lastSongsHtml=songsPage();
   const c=$('#sgCount');if(c)c.textContent=l.length+' song'+(l.length===1?'':'s');
 }
 function songsPage(){
