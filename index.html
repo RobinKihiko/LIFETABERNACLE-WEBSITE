@@ -193,7 +193,7 @@ if(sb&&!S.songs.length){try{const c=JSON.parse(localStorage.getItem('lt_songs_ca
 // Connection problems ("Failed to fetch") show a short notice instead of a blocking alert; repeated notices are limited to one every 30 seconds.
 let lastNetNote=0;
 const fail=e=>{if(e){console.error(e);const m=String(e.message||e);
- if(/failed to fetch|networkerror|network request failed|load failed|err_internet|err_network/i.test(m)){
+ if(/failed to fetch|networkerror|network request failed|load failed|err_internet|err_network|timeout|timed out|upstream|gateway|service unavailable|\b50[34]\b/i.test(m)){
   const now=Date.now();
   if(now-lastNetNote>30000){lastNetNote=now;toast('Cannot reach the database. Check your internet connection; the page will retry.')}
   return true;
@@ -201,6 +201,7 @@ const fail=e=>{if(e){console.error(e);const m=String(e.message||e);
  alert(/row-level security|permission denied|JWT/i.test(m)?'Supabase blocked this change.\n\nYour admin session may have expired: log out, sign in again, and retry. If it still fails, run the members and redemptions policy SQL in Supabase.':'Database error: '+m);return true}};
 let toastT;const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),3500)};
 const DB={
+ loadSoon(){clearTimeout(this._loadT);this._loadT=setTimeout(()=>this.load(),600)},
  async load(){if(!sb)return render();
   const[a,b,c,d]=await Promise.all([sb.from('members').select('id,name,pledge,previous_balance').order('id'),sb.from('redemptions').select('id,member_id,amount,redeemed_on,verified').order('id'),songsAll('id,number,title,lyrics,category,bg,font,fcolor'),sb.from('song_categories').select('id,name').order('name')]);
   if(fail(a.error)||fail(b.error))return;
@@ -256,7 +257,7 @@ if(!sb){list.forEach(x=>{const s=S.songs.find(y=>y.id===String(x.id));if(s)s.num
    sb.channel('lt-redemptions').on('postgres_changes',{event:'*',schema:'public',table:'redemptions'},p=>{
      if(p.eventType==='INSERT'&&admin)toast('New pledge redemption awaiting verification');
      this.soft()}).subscribe();
-   sb.channel('lt-songs').on('postgres_changes',{event:'*',schema:'public',table:'songs'},()=>this.load()).on('postgres_changes',{event:'*',schema:'public',table:'song_categories'},()=>this.load()).subscribe()}
+   sb.channel('lt-songs').on('postgres_changes',{event:'*',schema:'public',table:'songs'},()=>this.loadSoon()).on('postgres_changes',{event:'*',schema:'public',table:'song_categories'},()=>this.loadSoon()).subscribe()}
   setInterval(()=>this.soft(),15000)}};
 let LIVE_YEAR=new Date().getFullYear(),CLOSED=[],yearSel=null;
 let sq='',saq='',sCat='',saCat='';
