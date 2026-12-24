@@ -230,6 +230,11 @@ body.busy #loadbar{opacity:1}
 .pwwrap{position:relative}
 .pwwrap input{padding-right:46px}
 .pweye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.15rem;padding:6px 8px;line-height:1}
+.m{align-items:center}
+.m .shb{margin-left:auto;flex:0 0 auto;white-space:nowrap}
+.m .shb span{display:inline;margin:0;color:inherit}
+.m .shi{display:none;font-size:1.15rem;line-height:1}
+@media (max-width:600px){.m .shl{display:none}.m .shi{display:inline}.m .shb{padding:6px 12px}}
 </style></head><body>
 <div id="splash" role="status" aria-live="polite"><img class="sp-logo" src="assets/edigital-logo.jpg" alt="E-Digital" onerror="this.outerHTML='<div class=sp-fallback>E-DIGITAL</div>'"><div class="sp-ring"></div><div class="sp-text">Loading Life Tabernacle</div></div>
 <div id="loadbar"></div>
@@ -563,7 +568,7 @@ function songCards(list,query){
   const textQ=qq&&!/^\d+$/.test(qq)?qq:'';
   const shown=list;
   const more='';
-  return'<div class="list">'+shown.map(s=>`<div class="m" data-s="${s.id}"><b>${s.number!=null?'<span class="snum">#'+s.number+'</span>':''}${hilite(s.title,textQ)}</b></div>`).join('')+'</div>'+more;
+  return'<div class="list">'+shown.map(s=>`<div class="m" data-s="${s.id}"><b>${s.number!=null?'<span class="snum">#'+s.number+'</span>':''}${hilite(s.title,textQ)}</b><button class="btn sm ghost shb" aria-label="Share song" title="Share" onclick="event.stopPropagation();shareSong('${s.id}')"><span class="shl">Share</span><span class="shi" aria-hidden="true">↗</span></button></div>`).join('')+'</div>'+more;
 }
 // When the bottom of the list comes into view, show the next 20 songs.
 function setupMoreObserver(){
