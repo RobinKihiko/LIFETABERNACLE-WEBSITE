@@ -241,8 +241,10 @@ body.busy #loadbar{opacity:1}
 <script>document.getElementById("cy").textContent=new Date().getFullYear()</script>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>if(!window.jspdf)document.write('<script src="https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>if(!window.supabase)document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>')</script>
 <script>
 // ===== SUPABASE CONFIG (Project Settings > API) =====
 const SUPA_URL="https://kpcizjjhwspvbxqvnhpw.supabase.co";
@@ -318,6 +320,7 @@ if(!sb){list.forEach(x=>{const s=S.songs.find(y=>y.id===String(x.id));if(s)s.num
  async out(){if(sb)await sb.auth.signOut();admin=false;await this.load()},
  async loadYears(){if(!sb)return;const[c,y]=await Promise.all([sb.from('year_closings').select('year,closed_at,members,reds').order('year'),sb.from('app_state').select('live_year').eq('id',1).maybeSingle()]);if(!c.error)CLOSED=(c.data||[]).map(normYear);if(!y.error&&y.data)LIVE_YEAR=+y.data.live_year},
  async init(){
+  if(!sb&&typeof SUPA_URL!=='undefined'&&SUPA_URL)toast('The database connection could not start. Check the internet connection, or allow scripts from this site in your browser shield (Brave) and reload.');
   // start loading at once; the sign-in check runs at the same time
   const sessP=sb?sb.auth.getSession():null;
   const loadP=this.load();
