@@ -227,6 +227,9 @@ body.busy #loadbar{opacity:1}
 @keyframes spIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes lbar{from{background-position:200% 0}to{background-position:-200% 0}}
 @keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+.pwwrap{position:relative}
+.pwwrap input{padding-right:46px}
+.pweye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer;font-size:1.15rem;padding:6px 8px;line-height:1}
 </style></head><body>
 <div id="splash" role="status" aria-live="polite"><img class="sp-logo" src="assets/edigital-logo.jpg" alt="E-Digital" onerror="this.outerHTML='<div class=sp-fallback>E-DIGITAL</div>'"><div class="sp-ring"></div><div class="sp-text">Loading Life Tabernacle</div></div>
 <div id="loadbar"></div>
@@ -282,7 +285,7 @@ const DB={
   S.members=a.data.map(m=>({id:String(m.id),name:m.name,pledge:+m.pledge,previousBalance:+(m.previous_balance||0)}));
   S.reds=b.data.map(r=>({id:String(r.id),mid:String(r.member_id),amt:+r.amount,date:r.redeemed_on,ok:r.verified}));render()},
  // refresh that never interrupts a form or a typing cursor
- async soft(){if(document.getElementById('reader')||document.querySelector('.ov')||/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;await this.load()},
+ async soft(){if(document.getElementById('reader')||document.getElementById('p')||document.querySelector('.ov')||/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;await this.load()},
  async addM(n,p,prev){if(!sb){S.members.push({id:'m'+(S.n++),name:n,pledge:p,previousBalance:prev});save();return render()}fail((await sb.from('members').insert({name:n,pledge:p,previous_balance:prev})).error);await this.load()},
  async updM(id,n,p,prev){if(!sb){const m=mem(id);m.name=n;m.pledge=p;m.previousBalance=prev;save();return render()}fail((await sb.from('members').update({name:n,pledge:p,previous_balance:prev}).eq('id',id)).error);await this.load()},
  async delM(id){if(!sb){S.members=S.members.filter(m=>m.id!==id);S.reds=S.reds.filter(r=>r.mid!==id);save();return render()}fail((await sb.from('members').delete().eq('id',id)).error);await this.load()},
@@ -449,7 +452,9 @@ function home(){return `${yearBar()}<div class="stats"><div class="stat s1"><sma
 function members(){const visible=S.members.filter(m=>match(m,q)&&(!memberBalancesOnly||bal(m)>0));return `<h2>Members</h2><div class="row" style="margin-top:8px"><button class="btn sm ${memberBalancesOnly?'':'ghost'}" id="balanceMembersBtn">${memberBalancesOnly?'Showing members with balances':'Show members with balances'}</button><span class="mut">${visible.length} member${visible.length===1?'':'s'} shown</span></div><div class="row" style="margin-top:8px"><input id="ms" placeholder="Search member…" value="${esc(q)}" style="max-width:320px"><button class="btn sm" id="memberSearchBtn">Search</button><button class="btn sm ghost" id="memberClearBtn">Clear</button><button class="btn sm ${view==='grid'?'':'ghost'}" onclick="view='grid';render()">Grid</button><button class="btn sm ${view==='list'?'':'ghost'}" onclick="view='list';render()">List</button>${sortSel()}</div>
  <div id="mc">${memberCards(visible,true)}</div>`}
 
-function login(){return `<div class="card" style="max-width:340px;margin:30px auto"><h3>Admin Login</h3><label>Admin email or username</label><input id="u" autocomplete="username" placeholder="Admin email"><label>Password</label><input id="p" type="password" autocomplete="current-password"><div class="row"><button class="btn" id="li">Sign in</button></div></div>`}
+// Shows or hides the password while it is typed.
+function togglePw(btn){const i=btn.previousElementSibling;const show=i.type==='password';i.type=show?'text':'password';btn.textContent=show?'🙈':'👁';btn.setAttribute('aria-label',show?'Hide password':'Show password');i.focus()}
+function login(){return `<div class="card" style="max-width:340px;margin:30px auto"><h3>Admin Login</h3><label>Admin email or username</label><input id="u" autocomplete="username" placeholder="Admin email"><label>Password</label><div class="pwwrap"><input id="p" type="password" autocomplete="current-password"><button type="button" class="pweye" aria-label="Show password" onclick="togglePw(this)">👁</button></div><div class="row"><button class="btn" id="li">Sign in</button></div></div>`}
 
 function pdf(title,head,rows,foot){const J=window.jspdf;if(!J)return alert('PDF library failed to load. Check your connection.');
  const d=new J.jsPDF();d.setFontSize(14);d.text('Life Tabernacle — '+title,14,16);d.setFontSize(9);d.text('Generated '+today(),14,22);
