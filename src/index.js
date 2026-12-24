@@ -297,6 +297,7 @@ const DB={
   const{data,error}=await sb.from('redemptions').update({verified:true}).in('id',ids).eq('verified',false).select('id');
   if(fail(error))return;const count=(data||[]).length;closeM();toast('✓ '+count+' payment(s) successfully verified');await this.load()},
  async verAll(){const ids=S.reds.filter(r=>!r.ok).map(r=>r.id);return this.verifySelected(ids)},
+ async delRedMany(ids){if(!sb){S.reds=S.reds.filter(r=>!ids.includes(r.id));save();render();return true}const{error}=await sb.from('redemptions').delete().in('id',ids);if(fail(error))return false;await this.load();return true},
  async delR(id){if(!sb){S.reds=S.reds.filter(r=>r.id!==id);save();return render()}fail((await sb.from('redemptions').delete().eq('id',id)).error);await this.load()},
  async addSong(x){if(!sb){S.songs.push({...x,id:'s'+(S.n++)});save();render();return true}const{error}=await sb.from('songs').insert({number:x.number,title:x.title,lyrics:x.lyrics,category:x.category||DEFAULT_CAT,bg:x.bg||null});if(fail(error))return false;await this.load();return true},
  async addSongs(list){if(!sb){list.forEach(x=>S.songs.push({...x,id:'s'+(S.n++)}));save();render();return true}for(let i=0;i<list.length;i+=200){const{error}=await sb.from('songs').insert(list.slice(i,i+200).map(x=>({number:x.number,title:x.title,lyrics:x.lyrics,category:x.category||DEFAULT_CAT,bg:x.bg||null})));if(fail(error))return false}await this.load();return true},
@@ -374,12 +375,13 @@ function openPendingModal(){
  const o=modal(`<h3>Pending payment verification</h3><p class="mut">${pending.length} pending payment(s). Select the payments you want to verify.</p>
  <div class="row" style="margin-top:0"><label style="display:flex;align-items:center;gap:8px"><input id="pendingSelectAll" type="checkbox" checked> Select all</label><span class="sp"></span><span id="pendingSelectedCount" class="mut">${pending.length} selected</span></div>
  <div class="tw" style="max-height:55vh;overflow:auto"><table><thead><tr><th>Select</th><th>Member</th><th>Amount</th><th>Date</th></tr></thead><tbody>${rows}</tbody></table></div>
- <div class="row"><button class="btn" id="verifySelectedBtn">Verify selected</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>`);
- const checks=[...o.querySelectorAll('.pending-check')],all=o.querySelector('#pendingSelectAll'),count=o.querySelector('#pendingSelectedCount'),verify=o.querySelector('#verifySelectedBtn');
- const update=()=>{const n=checks.filter(c=>c.checked).length;count.textContent=n+' selected';all.checked=n===checks.length;all.indeterminate=n>0&&n<checks.length;verify.disabled=n===0;verify.textContent='Verify selected ('+n+')'};
+ <div class="row"><button class="btn" id="verifySelectedBtn">Verify selected</button><button class="btn red" id="deleteSelectedBtn">Delete selected</button><button class="btn ghost" onclick="closeM()">Cancel</button></div>`);
+ const checks=[...o.querySelectorAll('.pending-check')],all=o.querySelector('#pendingSelectAll'),count=o.querySelector('#pendingSelectedCount'),verify=o.querySelector('#verifySelectedBtn'),del=o.querySelector('#deleteSelectedBtn');
+ const update=()=>{const n=checks.filter(c=>c.checked).length;count.textContent=n+' selected';all.checked=n===checks.length;all.indeterminate=n>0&&n<checks.length;verify.disabled=n===0;verify.textContent='Verify selected ('+n+')';del.disabled=n===0;del.textContent='Delete selected ('+n+')'};
  all.onchange=()=>{checks.forEach(c=>c.checked=all.checked);update()};
  checks.forEach(c=>c.onchange=update);
  verify.onclick=()=>{const ids=checks.filter(c=>c.checked).map(c=>c.value);if(ids.length&&confirm('Verify '+ids.length+' selected payment(s)?'))DB.verifySelected(ids)};
+ del.onclick=async()=>{const ids=checks.filter(c=>c.checked).map(c=>c.value);if(!ids.length||!confirm('Delete '+ids.length+' selected pending payment(s)? This cannot be undone.'))return;del.disabled=true;if(await DB.delRedMany(ids)){closeM();toast('✓ '+ids.length+' pending payment(s) deleted')}else del.disabled=false};
  update();
 }
 
